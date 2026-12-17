@@ -10,7 +10,7 @@ package app.morphe.extension.shared.patches;
 import static app.morphe.extension.shared.StringRef.str;
 
 import android.app.Activity;
-import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -23,9 +23,7 @@ import android.text.style.LeadingMarginSpan;
 import android.text.style.LineBackgroundSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
-import android.util.Pair;
 import android.util.TypedValue;
-import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -105,6 +103,8 @@ public final class PatchesUpdateNoticePatch {
      * Release headers, such as "## [2.1.0](url) (date)", "# [1.28.0-dev.3](url) (date)" and "# 1.0.0 (date)".
      * Group 1 is the version.
      */
+    // The escapes are kept for the regex engine of Android, which is stricter than the JVM one.
+    @SuppressWarnings("RegExpRedundantEscape")
     private static final Pattern RELEASE_HEADER = Pattern.compile("^#{1,2} \\[?([^\\]\\s]+)");
 
     /**
@@ -126,6 +126,8 @@ public final class PatchesUpdateNoticePatch {
      */
     private static final Pattern SCOPE_APP_SEPARATOR = Pattern.compile("\\s*[/&,]\\s*");
     private static final Pattern COMMIT_LINK = Pattern.compile("/commit/([0-9a-f]+)\\)");
+    // The escapes are kept for the regex engine of Android, which is stricter than the JVM one.
+    @SuppressWarnings("RegExpRedundantEscape")
     private static final Pattern MARKDOWN_LINKS = Pattern.compile("\\s*\\(\\[[^\\]]*\\]\\([^)]*\\)\\)");
 
     private static volatile boolean checkedThisSession;
@@ -384,20 +386,13 @@ public final class PatchesUpdateNoticePatch {
                 message.setSpan(new RelativeSizeSpan(MORE_TEXT_SCALE), start, message.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
 
-            Pair<Dialog, LinearLayout> dialogPair = CustomDialog.create(
-                    activity,
-                    str("morphe_patches_update_notice_dialog_title"), // Title.
-                    message, // Message.
-                    null, // No EditText.
-                    str("morphe_patches_update_notice_dialog_update"), // OK button text.
-                    () -> openManager(activity), // OK button action.
-                    null, // No cancel button.
-                    str("morphe_patches_update_notice_dialog_dismiss"), // Neutral button text.
-                    () -> SharedSettings.PATCHES_UPDATE_NOTICE_DISMISSED_VERSION.save(info.latestVersion),
-                    true // Dismiss dialog on Neutral button click.
-            );
-
-            Utils.showDialog(activity, dialogPair.first);
+            new CustomDialog.Builder(activity)
+                    .setTitle(str("morphe_patches_update_notice_dialog_title"))
+                    .setMessage(message)
+                    .setOkButton(str("morphe_settings_update"), () -> openManager(activity))
+                    .setNeutralButton(str("morphe_patches_update_notice_dialog_dismiss"),
+                            () -> SharedSettings.PATCHES_UPDATE_NOTICE_DISMISSED_VERSION.save(info.latestVersion))
+                    .show();
         } catch (Exception ex) {
             Logger.printException(() -> "Failed to show patches update dialog", ex);
         }
@@ -474,12 +469,16 @@ public final class PatchesUpdateNoticePatch {
         }
     }
 
-    private static void openManager(Activity activity) {
+    /**
+     * Opens Morphe, where the app is patched again with newer patches, or its website for
+     * someone who does not have it installed.
+     */
+    public static void openManager(Context context) {
         try {
-            Intent intent = activity.getPackageManager().getLaunchIntentForPackage(MANAGER_PACKAGE);
+            Intent intent = context.getPackageManager().getLaunchIntentForPackage(MANAGER_PACKAGE);
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.startActivity(intent);
+                context.startActivity(intent);
                 return;
             }
         } catch (Exception ex) {

@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
 
-import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import app.morphe.extension.shared.Logger;
@@ -33,34 +32,39 @@ public class PlayAllButton {
         MEMBERSHIPS_SHORTS_ONLY("UUMS", true),
         MEMBERSHIPS_LIVE_STREAMS_ONLY("UUMV", true);
 
-        @NonNull
         public final String prefixId;
 
         public final boolean useChannelId;
 
-        PlaylistIDPrefix(@NonNull String prefixId, boolean useChannelId) {
+        PlaylistIDPrefix(String prefixId, boolean useChannelId) {
             this.prefixId = prefixId;
             this.useChannelId = useChannelId;
         }
     }
 
-    static {
-        if (Settings.PLAY_ALL_BUTTON.get()) {
-            LegacyPlayerControlButton.incrementUpperButtonCount();
-        }
+    /**
+     * Playlist generated with Reverse order on, or null.
+     */
+    @Nullable
+    private static volatile String reversePlaylistId;
+
+    /**
+     * @return If the playlist was generated with Reverse order on.
+     */
+    public static boolean isReversePlaylist(String playlistId) {
+        String reverseId = reversePlaylistId;
+        return reverseId != null && Settings.PLAY_ALL_BUTTON_REVERSE.get() && reverseId.equals(playlistId);
     }
 
     /**
      * Injection point.
      */
-    public static void initializeLegacyButton(View controlsView) {
+    public static void initializeTopButton(View controlsView) {
         try {
-            new LegacyPlayerControlButton(
+            PlayerTopButtons.add(
                     controlsView,
-                    "morphe_play_all_button",
-                    null,
-                    "morphe_play_all_button",
-                    Settings.PLAY_ALL_BUTTON,
+                    PlayerButton.PLAY_ALL,
+                    Settings.PLAY_ALL_BUTTON::get,
                     view -> openVideo(view, Settings.PLAY_ALL_BUTTON_TYPE.get()),
                     view -> {
                         openVideo(view, null);
@@ -68,7 +72,7 @@ public class PlayAllButton {
                     }
             );
         } catch (Exception ex) {
-            Logger.printException(() -> "initializeButton failure", ex);
+            Logger.printException(() -> "initializeTopButton failure", ex);
         }
     }
 
@@ -93,21 +97,22 @@ public class PlayAllButton {
                 sb.append("?t=").append(timeInSeconds);
             }
 
+            String playlistId = null;
             if (playlistIdPrefix != null) {
-                sb.append(timeInSeconds > 0 ? "&" : "?").append("list=").append(playlistIdPrefix.prefixId);
-
                 if (playlistIdPrefix.useChannelId) {
                     if (channelId.startsWith("UC")) {
                         String baseId = channelId.substring(2);
-                        sb.append(baseId);
+                        playlistId = playlistIdPrefix.prefixId + baseId;
                     } else {
                         Logger.printDebug(() -> "Play all button: Invalid or missing Channel ID: " + channelId);
                         Utils.showSnackbarShort(str("morphe_play_all_button_not_available_toast"));
                         return;
                     }
                 } else {
-                    sb.append(videoId);
+                    playlistId = playlistIdPrefix.prefixId + videoId;
                 }
+
+                sb.append(timeInSeconds > 0 ? "&" : "?").append("list=").append(playlistId);
             }
 
             Context activityContext = view.getContext();
@@ -115,6 +120,10 @@ public class PlayAllButton {
                 Logger.printDebug(() -> "Play all button: Activity Context is null. Cannot launch Intent.");
                 return;
             }
+
+            reversePlaylistId = playlistId != null && Settings.PLAY_ALL_BUTTON_REVERSE.get()
+                    ? playlistId
+                    : null;
 
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(sb.toString()));
             intent.setPackage(activityContext.getPackageName());

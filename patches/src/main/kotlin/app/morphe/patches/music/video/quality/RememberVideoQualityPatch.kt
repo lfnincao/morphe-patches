@@ -9,31 +9,35 @@ package app.morphe.patches.music.video.quality
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patches.music.misc.extension.sharedExtensionPatch
 import app.morphe.patches.music.misc.settings.PreferenceScreen
 import app.morphe.patches.music.misc.settings.settingsPatch
 import app.morphe.patches.music.shared.Constants.COMPATIBILITY_YOUTUBE_MUSIC
 import app.morphe.patches.music.video.information.musicVideoIdHook
 import app.morphe.patches.music.video.information.musicVideoInformationPatch
+import app.morphe.patches.shared.PlaybackStartParametersConstructorFingerprint
+import app.morphe.patches.shared.misc.settings.preference.BasePreference
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
+import app.morphe.patches.shared.misc.settings.preference.PreferenceCategory
+import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference.Sorting
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
-import app.morphe.patches.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
-import app.morphe.patches.youtube.video.information.VideoQualityFingerprint
-import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import app.morphe.patches.shared.misc.videoinformation.VideoQualityFingerprint
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 
 private const val EXTENSION_CLASS =
     "Lapp/morphe/extension/music/patches/RememberVideoQualityPatch;"
 private const val EXTENSION_VIDEO_QUALITY_INTERFACE =
     $$"Lapp/morphe/extension/music/patches/RememberVideoQualityPatch$VideoQualityInterface;"
-private const val EXTENSION_VIDEO_QUALITY_MENU_INTERFACE =
+internal const val EXTENSION_VIDEO_QUALITY_MENU_INTERFACE =
     $$"Lapp/morphe/extension/music/patches/RememberVideoQualityPatch$VideoQualityMenuInterface;"
+
+/**
+ * Other video quality settings. Shown after the default video quality settings.
+ */
+internal val settingsMenuVideoQualityGroup = mutableSetOf<BasePreference>()
 
 @Suppress("unused")
 val rememberVideoQualityPatch = patch(
@@ -44,54 +48,73 @@ val rememberVideoQualityPatch = patch(
         sharedExtensionPatch,
         settingsPatch,
         musicVideoInformationPatch,
+        prioritizeVideoQualityPatch,
+        modernVideoQualityMenuPatch,
     )
 
     compatibleWith(COMPATIBILITY_YOUTUBE_MUSIC)
 
     execute {
-        PreferenceScreen.VIDEO.addPreferences(
-            noTitleUnsortedPreferenceCategory(
-                ListPreference(
-                    key = "morphe_video_quality_default_wifi",
-                    entriesKey = "morphe_video_quality_default_entries",
-                    entryValuesKey = "morphe_video_quality_default_entry_values"
-                ),
-                ListPreference(
-                    key = "morphe_video_quality_default_mobile",
-                    entriesKey = "morphe_video_quality_default_entries",
-                    entryValuesKey = "morphe_video_quality_default_entry_values"
-                ),
-                SwitchPreference("morphe_remember_video_quality_last_selected", summary = true),
-                SwitchPreference("morphe_remember_video_quality_last_selected_toast", summary = true)
+        PreferenceScreen.VIDEO_QUALITY.addPreferences(
+            // Keep the preferences organized together.
+            PreferenceCategory(
+                titleKey = null,
+                sorting = Sorting.UNSORTED,
+                tag = "app.morphe.extension.shared.settings.preference.NoTitlePreferenceCategory",
+                preferences = setOf(
+                    ListPreference(
+                        key = "morphe_video_quality_default_mobile",
+                        entriesKey = "morphe_video_quality_default_entries",
+                        entryValuesKey = "morphe_video_quality_default_entry_values"
+                    ),
+                    ListPreference(
+                        key = "morphe_video_quality_default_wifi",
+                        entriesKey = "morphe_video_quality_default_entries",
+                        entryValuesKey = "morphe_video_quality_default_entry_values"
+                    ),
+                    SwitchPreference("morphe_remember_video_quality_last_selected", summary = true),
+                    SwitchPreference("morphe_remember_video_quality_last_selected_toast", summary = true)
+                ) + settingsMenuVideoQualityGroup
             )
         )
 
-        val videoQualityType = VideoQualityFingerprint.classDef.type
-        val itemOnClickFingerprint = getVideoQualityItemOnClickFingerprint(videoQualityType)
-        val setQualitiesFingerprint = getVideoQualityMenuSetQualitiesFingerprint(videoQualityType)
+        // The player starts a video with the quality last set in the quality menu,
+        // such as the highest quality of the previous track, and the default quality is set
+        // only after the media of that quality is buffered. The default quality is used
+        // as the initial quality instead, so the video starts with it.
+        PlaybackStartParametersConstructorFingerprint.let {
+            it.method.apply {
+                val index = it.instructionMatches.last().index
+                val register = getInstruction<TwoRegisterInstruction>(index).registerA
+
+                addInstructions(
+                    index,
+                    """
+                        invoke-static { v$register }, $EXTENSION_CLASS->getInitialVideoQuality(Lj$/util/Optional;)Lj$/util/Optional;
+                        move-result-object v$register
+                    """
+                )
+            }
+        }
+
+        val itemOnClickFingerprint = VideoQualityItemOnClickFingerprint
+        val setQualitiesFingerprint = VideoQualityMenuSetQualitiesFingerprint
 
         // Add an interface to the quality, to get its resolution in the extension.
         val resolutionField = itemOnClickFingerprint.instructionMatches[0].fieldReference
         VideoQualityFingerprint.classDef.apply {
-            interfaces.add(EXTENSION_VIDEO_QUALITY_INTERFACE)
-            methods.add(
-                ImmutableMethod(
-                    type,
-                    "patch_getResolution",
-                    listOf(),
-                    "I",
-                    AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
-                    null,
-                    null,
-                    MutableMethodImplementation(2),
-                ).toMutable().apply {
-                    addInstructions(
-                        0,
-                        """
-                            iget v0, p0, $resolutionField
-                            return v0
-                        """
-                    )
+            addPatchInterface(
+                EXTENSION_VIDEO_QUALITY_INTERFACE,
+                "patch_getResolution",
+                resolutionField
+            )
+
+            // Only one string field, the name of the quality, such as "Auto" or "1080p".
+            addPatchInterface(
+                EXTENSION_VIDEO_QUALITY_INTERFACE,
+                "patch_getQualityName",
+                fields.single { field ->
+                    field.type == "Ljava/lang/String;"
                 }
             )
         }
@@ -105,29 +128,28 @@ val rememberVideoQualityPatch = patch(
                 field.type == setQualityMethod.definingClass
             }
 
-            interfaces.add(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)
-            methods.add(
-                ImmutableMethod(
-                    type,
-                    "patch_setQuality",
-                    listOf(ImmutableMethodParameter("I", null, null)),
-                    "V",
-                    AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
-                    null,
-                    null,
-                    MutableMethodImplementation(3),
-                ).toMutable().apply {
-                    addInstructionsWithLabels(
-                        0,
-                        """
-                            iget-object v0, p0, $listenerField
-                            if-eqz v0, :no_listener
-                            invoke-interface { v0, p1 }, $setQualityMethod
-                            :no_listener
-                            return-void
-                        """
-                    )
-                }
+            addPatchInterface(
+                EXTENSION_VIDEO_QUALITY_MENU_INTERFACE,
+                "patch_setQuality",
+                """
+                    iget-object v0, p0, $listenerField
+                    if-eqz v0, :no_listener
+                    invoke-interface { v0, p1 }, $setQualityMethod
+                    :no_listener
+                    return-void
+                """
+            )
+
+            // The qualities and the selected quality, which the old list of the qualities shows.
+            addPatchInterface(
+                EXTENSION_VIDEO_QUALITY_MENU_INTERFACE,
+                "patch_getQualities",
+                setQualitiesFingerprint.instructionMatches[0].fieldReference
+            )
+            addPatchInterface(
+                EXTENSION_VIDEO_QUALITY_MENU_INTERFACE,
+                "patch_getQualityIndex",
+                setQualitiesFingerprint.instructionMatches[1].fieldReference
             )
         }
 
@@ -148,7 +170,7 @@ val rememberVideoQualityPatch = patch(
 
                 addInstruction(
                     resolutionMatch.index + 1,
-                    "invoke-static/range { v$resolutionRegister .. v$resolutionRegister }, " +
+                    "invoke-static { v$resolutionRegister }, " +
                             "$EXTENSION_CLASS->userChangedQuality(I)V"
                 )
             }

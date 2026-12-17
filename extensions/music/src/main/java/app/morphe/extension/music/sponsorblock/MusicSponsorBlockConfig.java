@@ -10,15 +10,11 @@ package app.morphe.extension.music.sponsorblock;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 
-import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import app.morphe.extension.music.patches.album.PlayAlbumSongsPatch;
-import app.morphe.extension.music.patches.album.PlaylistRequest;
 import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.music.shared.VideoInformation;
 import app.morphe.extension.shared.Logger;
-import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.BooleanSetting;
 import app.morphe.extension.shared.settings.FloatSetting;
 import app.morphe.extension.shared.settings.IntegerSetting;
@@ -48,17 +44,12 @@ public final class MusicSponsorBlockConfig implements Configuration {
 
     private static volatile boolean installed;
 
-    /** Video the player last reported, before any album song substitution. */
-    @Nullable
-    private static volatile String currentVideoId;
-
     /** Idempotent. Configures {@link SponsorBlockApi} on first call. */
     public static void install() {
         if (installed) return;
         synchronized (MusicSponsorBlockConfig.class) {
             if (installed) return;
             SponsorBlockApi.configure(INSTANCE);
-            PlayAlbumSongsPatch.addSubstitutionListener(MusicSponsorBlockConfig::videoIdResolved);
             installed = true;
         }
     }
@@ -79,38 +70,18 @@ public final class MusicSponsorBlockConfig implements Configuration {
     /** Injection point. */
     @SuppressWarnings("unused")
     public static void setCurrentVideoId(@Nullable String videoId) {
-        currentVideoId = videoId;
-        // The album patch can serve the streams of a song under the id of its music video,
-        // and the segments of the music video do not match that audio.
-        PlaylistRequest.Song song = PlayAlbumSongsPatch.getSong(videoId);
-        SegmentPlaybackController.setCurrentVideoId(song == null ? videoId : song.videoId());
+        SegmentPlaybackController.setCurrentVideoId(videoId);
     }
 
-    /**
-     * The song of an album is often only known after the video id is set, so the segments of the
-     * music video are replaced once it is.
-     */
-    private static void videoIdResolved(@NonNull String videoId, @NonNull String resolvedVideoId) {
-        if (!videoId.equals(currentVideoId)) return;
-        Utils.runOnMainThread(() -> SegmentPlaybackController.setCurrentVideoId(resolvedVideoId));
-    }
-
-    /** Injection point. Inset by the rounded-end radius so segment markers align with the
-     * visible track instead of the full measured bar. */
+    /** Injection point. */
     @SuppressWarnings("unused")
     public static void setSeekbarRectangle(@Nullable Rect rect) {
-        if (rect == null) {
-            SegmentPlaybackController.setSeekbarRectangle(null);
-            return;
-        }
-        final int inset = rect.height() / 2;
-        Rect insetRect = new Rect(rect.left + inset, rect.top, rect.right - inset, rect.bottom);
-        SegmentPlaybackController.setSeekbarRectangle(insetRect);
+        SegmentPlaybackController.setSeekbarRectangle(rect);
     }
 
-    /** Injection point. Draws centered on the stored rect (no posY argument). */
+    /** Injection point. Draws in the stored rect (no posY argument). */
     @SuppressWarnings("unused")
-    public static void drawSegmentTimeBars(@NonNull Canvas canvas) {
+    public static void drawSegmentTimeBars(Canvas canvas) {
         SegmentPlaybackController.drawSegmentTimeBars(canvas);
     }
 
@@ -162,15 +133,15 @@ public final class MusicSponsorBlockConfig implements Configuration {
     };
 
     @Override
-    public @NonNull CategoryBehaviour[] availableBehaviors(@NonNull SegmentCategory category) {
+    public CategoryBehaviour[] availableBehaviors(SegmentCategory category) {
         return MUSIC_BEHAVIORS;
     }
 
-    @Override public @NonNull VideoInformationAdapter video()        { return MUSIC_VIDEO; }
-    @Override public @NonNull SettingsAdapter settings()             { return MUSIC_SETTINGS; }
-    @Override public @NonNull CategorySettingsProvider categorySettings() { return MUSIC_CATEGORY_SETTINGS; }
-    @Override public @NonNull PlayerStateAdapter playerState()       { return PlayerStateAdapter.DEFAULT; }
-    @Override public @NonNull UiBridge ui()                          { return UiBridge.NO_OP; }
+    @Override public VideoInformationAdapter video()        { return MUSIC_VIDEO; }
+    @Override public SettingsAdapter settings()             { return MUSIC_SETTINGS; }
+    @Override public CategorySettingsProvider categorySettings() { return MUSIC_CATEGORY_SETTINGS; }
+    @Override public PlayerStateAdapter playerState()       { return PlayerStateAdapter.DEFAULT; }
+    @Override public UiBridge ui()                          { return UiBridge.NO_OP; }
     @Override public @Nullable ChannelWhitelistAdapter channelWhitelist() { return null; }
 
     private static final VideoInformationAdapter MUSIC_VIDEO = new VideoInformationAdapter() {
@@ -181,12 +152,12 @@ public final class MusicSponsorBlockConfig implements Configuration {
     };
 
     private static final SettingsAdapter MUSIC_SETTINGS = new SettingsAdapter() {
-        @Override public @NonNull BooleanSetting sbEnabled()                    { return Settings.SB_ENABLED; }
-        @Override public @NonNull BooleanSetting toastOnSkip()                  { return Settings.SB_TOAST_ON_SKIP; }
-        @Override public @NonNull BooleanSetting toastOnConnectionError()       { return Settings.SB_TOAST_ON_CONNECTION_ERROR; }
-        @Override public @NonNull StringSetting  apiUrl()                       { return Settings.SB_API_URL; }
+        @Override public BooleanSetting sbEnabled()                    { return Settings.SB_ENABLED; }
+        @Override public BooleanSetting toastOnSkip()                  { return Settings.SB_TOAST_ON_SKIP; }
+        @Override public BooleanSetting toastOnConnectionError()       { return Settings.SB_TOAST_ON_CONNECTION_ERROR; }
+        @Override public StringSetting  apiUrl()                       { return Settings.SB_API_URL; }
         @Override public @Nullable BooleanSetting videoLengthWithoutSegments()  { return null; }
-        @Override public @NonNull BooleanSetting offlineSegments()              { return Settings.SB_OFFLINE_SEGMENTS; }
+        @Override public BooleanSetting offlineSegments()              { return Settings.SB_OFFLINE_SEGMENTS; }
         @Override public @Nullable BooleanSetting toastOnWhitelistedChannel()   { return null; }
         @Override public @Nullable BooleanSetting autoHideSkipButton()          { return null; }
         @Override public @Nullable BooleanSetting userIsVip()                   { return null; }
@@ -198,11 +169,12 @@ public final class MusicSponsorBlockConfig implements Configuration {
         @Override public @Nullable IntegerSetting localTimeSavedNumberSegments(){ return null; }
         @Override public long autoHideSkipButtonDurationMs() { return 4000; }
         @Override public long toastOnSkipDurationMs()        { return 4000; }
+        @Override public boolean fetchChapters()             { return false; }
     };
 
     private static final CategorySettingsProvider MUSIC_CATEGORY_SETTINGS = new CategorySettingsProvider() {
         @Override
-        public @NonNull StringSetting behaviorFor(@NonNull SegmentCategory category) {
+        public StringSetting behaviorFor(SegmentCategory category) {
             return switch (category) {
                 case SPONSOR        -> Settings.SB_CATEGORY_SPONSOR;
                 case SELF_PROMO     -> Settings.SB_CATEGORY_SELF_PROMO;
@@ -220,7 +192,7 @@ public final class MusicSponsorBlockConfig implements Configuration {
         }
 
         @Override
-        public @NonNull StringSetting colorFor(@NonNull SegmentCategory category) {
+        public StringSetting colorFor(SegmentCategory category) {
             return switch (category) {
                 case SPONSOR        -> Settings.SB_CATEGORY_SPONSOR_COLOR;
                 case SELF_PROMO     -> Settings.SB_CATEGORY_SELF_PROMO_COLOR;

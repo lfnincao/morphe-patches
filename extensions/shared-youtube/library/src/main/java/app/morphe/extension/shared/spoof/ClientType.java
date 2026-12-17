@@ -15,7 +15,6 @@ import static app.morphe.extension.shared.patches.AppCheckPatch.IS_YOUTUBE_MUSIC
 import android.os.Build;
 import android.webkit.WebSettings;
 
-import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.Locale;
@@ -124,6 +123,7 @@ public enum ClientType {
      * Same as {@code ANDROID_VR_SABR} but uses the latest app version.
      * The server can send another player config to a newer app version,
      * so it is experimental and the version of {@code ANDROID_VR_SABR} is not updated.
+     * AV1 codec not available.
      */
     ANDROID_VR_EXPERIMENTAL(
             ANDROID_VR_SABR.id,
@@ -193,6 +193,31 @@ public enum ClientType {
             false,
             ANDROID_XR_SABR.usePlayerEndpoint,
             "Android XR Downgraded"
+    ),
+    /**
+     * Same as {@code ANDROID_VR_EXPERIMENTAL} but with the device of {@code ANDROID_XR_SABR}.
+     * The server sends AV1 streams only to this device, whatever the app version.
+     */
+    ANDROID_XR_EXPERIMENTAL(
+            ANDROID_XR_SABR.id,
+            ANDROID_XR_SABR.clientName,
+            ANDROID_XR_SABR.packageName,
+            ANDROID_XR_SABR.deviceMake,
+            ANDROID_XR_SABR.deviceModel,
+            ANDROID_XR_SABR.osName,
+            ANDROID_XR_SABR.osVersion,
+            ANDROID_XR_SABR.androidSdkVersion,
+            ANDROID_XR_SABR.buildID,
+            ANDROID_VR_EXPERIMENTAL.clientVersion,
+            ANDROID_XR_SABR.clientPlatform,
+            ANDROID_XR_SABR.canLogin,
+            ANDROID_XR_SABR.requireLogin,
+            ANDROID_XR_SABR.supportsMultiAudioTracks,
+            ANDROID_XR_SABR.supportsOAuth2,
+            ANDROID_XR_SABR.supportsVRImmersiveMode,
+            ANDROID_XR_SABR.requireSABR,
+            ANDROID_XR_SABR.usePlayerEndpoint,
+            "Android XR Experimental"
     ),
     /**
      * Video not playable: Live stream.
@@ -343,9 +368,9 @@ public enum ClientType {
     /**
      * Mobile web (m.youtube.com), as the Chrome browser of the device.
      * The user agent is of the Chrome version of the WebView, which opens the website (see {@link #getUserAgent()}).
-     * Uses the web sign in if there is one (see {@link MwebSignIn}), and is used signed out otherwise.
+     * Uses the web sign in if there is one (see {@link WebsiteSignIn}), and is used signed out otherwise.
      * Its SABR media requests use the PoToken and the streaming session that the website makes for the video
-     * (see {@link MwebStream}), so the player request has no PoToken.
+     * (see {@link WebsiteStream}), so the player request has no PoToken.
      */
     MWEB(
             2,
@@ -366,6 +391,30 @@ public enum ClientType {
             false,
             true,
             "Mobile Web"
+    ),
+    /**
+     * Desktop web (www.youtube.com), as the Edge browser of a Linux computer.
+     * Same as {@code MWEB} but with the desktop website, which also plays videos the mobile website does not,
+     * such as movies. The desktop website rotates the cookies of the web sign in, see {@link WebsiteSession}.
+     */
+    WEB(
+            1,
+            "WEB",
+            "",
+            "",
+            "X11",
+            "",
+            "2.20261119.07.00",
+            "DESKTOP",
+            String.format(Locale.ENGLISH, ClientType.DESKTOP_USER_AGENT_FORMAT, ClientType.DEFAULT_CHROME_MAJOR_VERSION),
+            MWEB.canLogin,
+            MWEB.requireLogin,
+            MWEB.supportsMultiAudioTracks,
+            true,
+            MWEB.requireJS,
+            MWEB.requirePoToken,
+            MWEB.requireSABR,
+            "Web"
     ),
     /**
      * Video not playable: Kids, Paid, Movie, Private, Age-restricted.
@@ -419,6 +468,7 @@ public enum ClientType {
      * Same as {@code VISIONOS_1_02} but with app version 1.06 and visionOS 27.2.
      * The server can send other streams to a newer app version,
      * so the version of {@code VISIONOS_1_02} is not updated.
+     * AV1 codec not available.
      */
     VISIONOS_1_06(
             VISIONOS_1_02.id,
@@ -438,6 +488,30 @@ public enum ClientType {
             VISIONOS_1_02.requirePoToken,
             VISIONOS_1_02.requireSABR,
             "visionOS 1.06"
+    ),
+    /**
+     * Same as {@code VISIONOS_1_06} but with the device model of {@code VISIONOS_1_03}.
+     * The server sends AV1 streams only to this device model, whatever the app version.
+     * AV1 codec available.
+     */
+    VISIONOS_1_06_AV1(
+            VISIONOS_1_06.id,
+            VISIONOS_1_06.clientName,
+            VISIONOS_1_06.deviceMake,
+            VISIONOS_1_03.deviceModel,
+            VISIONOS_1_06.osName,
+            VISIONOS_1_06.osVersion,
+            VISIONOS_1_06.clientVersion,
+            VISIONOS_1_06.clientPlatform,
+            "com.google.visionosyoutube/1.06 (RealityDevice17,1; U; CPU visionOS 27_2 like Mac OS X; en_US) gzip",
+            VISIONOS_1_06.canLogin,
+            VISIONOS_1_06.requireLogin,
+            VISIONOS_1_06.supportsMultiAudioTracks,
+            VISIONOS_1_06.supportsVRImmersiveMode,
+            VISIONOS_1_06.requireJS,
+            VISIONOS_1_06.requirePoToken,
+            VISIONOS_1_06.requireSABR,
+            "visionOS 1.06 AV1"
     );
 
     /**
@@ -452,7 +526,6 @@ public enum ClientType {
      * App package name.
      * Field is empty if not applicable.
      */
-    @NonNull
     private final String packageName;
 
     /**
@@ -484,7 +557,6 @@ public enum ClientType {
      * Android SDK version, equivalent to {@code Build.VERSION.SDK} (System property: ro.build.version.sdk)
      * Field is empty if not applicable.
      */
-    @NonNull
     public final String androidSdkVersion;
 
     /**
@@ -523,7 +595,7 @@ public enum ClientType {
     public final boolean supportsMultiAudioTracks;
 
     /**
-     * If the client supports 360° VR immersive mode.
+     * If the client supports 360-degree VR immersive mode.
      */
     public final boolean supportsVRImmersiveMode;
 
@@ -560,28 +632,41 @@ public enum ClientType {
             + " (KHTML, like Gecko) Chrome/%s.0.0.0 Mobile Safari/537.36";
 
     /**
+     * User agent of Edge on Linux, with the version hidden as Edge sends it.
+     * The server does not attest the playback of a WebView that names Windows, as the WebView runs on Linux.
+     */
+    private static final String DESKTOP_USER_AGENT_FORMAT = "Mozilla/5.0 (X11; Linux x86_64)"
+            + " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%1$s.0.0.0 Safari/537.36 Edg/%1$s.0.0.0";
+
+    /**
      * A recent major version of Chrome, used if the version of the WebView is not known.
      */
     private static final String DEFAULT_CHROME_MAJOR_VERSION = "142";
 
     private static final Pattern CHROME_MAJOR_VERSION_PATTERN = Pattern.compile("Chrome/(\\d+)");
 
+    private static final String DESKTOP_WEBSITE_ORIGIN = "https://www.youtube.com";
+
+    /**
+     * The major version of Chrome of the WebView, or null if it was not read yet.
+     */
     @Nullable
-    private static volatile String webUserAgent;
+    private static volatile String webViewChromeMajorVersion;
 
     /**
      * The user agent of the client.
      * <p>
-     * A web client is the Chrome browser of the device, with the Chrome version of the WebView.
+     * A web client is the Chrome browser of the device, or the Edge browser of a computer for {@code WEB},
+     * with the Chrome version of the WebView.
      * The website opens in the WebView, so the requests name the same browser as the website session.
      */
     public String getUserAgent() {
         if (!isWebClient()) {
             return userAgent;
         }
-        String agent = webUserAgent;
-        if (agent == null) {
-            String version = DEFAULT_CHROME_MAJOR_VERSION;
+        String version = webViewChromeMajorVersion;
+        if (version == null) {
+            version = DEFAULT_CHROME_MAJOR_VERSION;
             try {
                 Matcher matcher = CHROME_MAJOR_VERSION_PATTERN
                         .matcher(WebSettings.getDefaultUserAgent(Utils.getContext()));
@@ -592,18 +677,25 @@ public enum ClientType {
                 // WebView is missing or broken.
                 Logger.printInfo(() -> "Could not read the WebView user agent", ex);
             }
-            agent = String.format(Locale.ENGLISH, WEB_USER_AGENT_FORMAT, version);
-            webUserAgent = agent;
+            webViewChromeMajorVersion = version;
         }
-        return agent;
+        return String.format(Locale.ENGLISH,
+                this == WEB ? DESKTOP_USER_AGENT_FORMAT : WEB_USER_AGENT_FORMAT, version);
     }
 
     /**
      * If the client is a client of the YouTube website. A web client signs in with the cookies of the website
-     * (see {@link MwebSignIn}), and its PoTokens are made by the website (see {@link MwebSiteSession}).
+     * (see {@link WebsiteSignIn}), and its PoTokens are made by the website (see {@link WebsiteSession}).
      */
     public boolean isWebClient() {
-        return this == MWEB;
+        return this == MWEB || this == WEB;
+    }
+
+    /**
+     * The origin of the website of a web client: the mobile website, or the desktop website for {@code WEB}.
+     */
+    public String getWebsiteOrigin() {
+        return this == WEB ? DESKTOP_WEBSITE_ORIGIN : WebsiteSignIn.MOBILE_ORIGIN;
     }
 
     /**
@@ -611,13 +703,13 @@ public enum ClientType {
      */
     ClientType(int id,
                String clientName,
-               @NonNull String packageName,
+               String packageName,
                String deviceMake,
                String deviceModel,
                String osName,
                String osVersion,
-               @NonNull String androidSdkVersion,
-               @NonNull String buildId,
+               String androidSdkVersion,
+               String buildId,
                String clientVersion,
                String clientPlatform,
                boolean canLogin,

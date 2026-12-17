@@ -63,6 +63,17 @@ internal object PostFlairsElementToStringFingerprint : Fingerprint(
     )
 )
 
+/**
+ * The public link id method of the base class of all feed elements,
+ * which is the superclass of [PostFlairsElementToStringFingerprint].
+ */
+internal object FeedElementGetLinkIdFingerprint : Fingerprint(
+    definingClass = { PostFlairsElementToStringFingerprint.originalClassDef.superclass!! },
+    name = "getLinkId",
+    returnType = { "Ljava/lang/String;" },
+    parameters = { emptyList() }
+)
+
 internal object PostFlairsSectionToStringFingerprint : Fingerprint(
     name = "toString",
     parameters = listOf(),
@@ -85,18 +96,15 @@ internal object FeedPostTitleSectionToStringFingerprint : Fingerprint(
  * Reddit's mapper that creates a flair element with a single flair from a GraphQL fragment.
  * The feed post mapper creates it the same way, but has no community placeholder strings.
  */
-internal fun postFlairsElementMapperFingerprint(
-    presentationModelType: String,
-    flairsElementType: String
-) = Fingerprint(
-    returnType = flairsElementType,
+internal object PostFlairsElementMapperFingerprint : Fingerprint(
+    returnType = { PostFlairsElementToStringFingerprint.originalClassDef.type },
     strings = listOf(
         "subredditName",
         "subredditId"
     ),
     filters = listOf(
         methodCall(
-            definingClass = presentationModelType,
+            definingClass = { PostFlairFeedPresentationModelToStringFingerprint.originalClassDef.type },
             name = "<init>"
         ),
         // Creates a persistent list from an array.
@@ -104,9 +112,9 @@ internal fun postFlairsElementMapperFingerprint(
             opcode = Opcode.INVOKE_STATIC,
             parameters = listOf("[Ljava/lang/Object;")
         ),
-        newInstance(flairsElementType),
+        newInstance(type = { PostFlairsElementToStringFingerprint.originalClassDef.type }),
         methodCall(
-            definingClass = flairsElementType,
+            definingClass = { PostFlairsElementToStringFingerprint.originalClassDef.type },
             name = "<init>"
         )
     )
@@ -165,24 +173,34 @@ internal object PostPreviewFeedElementConstructorFingerprint : Fingerprint(
     )
 )
 
+internal object PostPreviewFeedElementClassicPostFingerprint : Fingerprint(
+    classFingerprint = PostPreviewFeedElementToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Classic post element.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = { ClassicPostElementToStringFingerprint.originalClassDef.type }
+        )
+    )
+)
+
 /**
  * Kotlin data class copy method with a default value bit mask.
  */
-internal fun postPreviewFeedElementCopyFingerprint(
-    postPreviewFeedElementType: String,
-    flairsElementType: String
-) = Fingerprint(
-    definingClass = postPreviewFeedElementType,
+internal object PostPreviewFeedElementCopyFingerprint : Fingerprint(
+    definingClass = { PostPreviewFeedElementToStringFingerprint.originalClassDef.type },
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-    returnType = postPreviewFeedElementType,
+    returnType = { PostPreviewFeedElementToStringFingerprint.originalClassDef.type },
     filters = listOf(
         // Flairs element default value bit.
         opcode(Opcode.AND_INT_LIT16),
         opcode(Opcode.IF_EQZ, MatchAfterImmediately()),
         fieldAccess(
             opcode = Opcode.IGET_OBJECT,
-            definingClass = postPreviewFeedElementType,
-            type = flairsElementType,
+            definingClass = { PostPreviewFeedElementToStringFingerprint.originalClassDef.type },
+            type = { PostFlairsElementToStringFingerprint.originalClassDef.type },
             location = MatchAfterImmediately()
         )
     )
@@ -226,6 +244,52 @@ internal object FeedPostSectionConstructorFingerprint : Fingerprint(
             opcode = Opcode.IPUT_OBJECT,
             definingClass = "this",
             location = MatchAfterImmediately()
+        )
+    )
+)
+
+internal object ClassicPostElementToStringFingerprint : Fingerprint(
+    name = "toString",
+    parameters = listOf(),
+    returnType = "Ljava/lang/String;",
+    strings = listOf(
+        "ClassicPostElement(linkId=",
+        ", uniqueId="
+    )
+)
+
+internal object ClassicPostElementConstructorFingerprint : Fingerprint(
+    classFingerprint = ClassicPostElementToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Flairs element.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = { PostFlairsElementToStringFingerprint.originalClassDef.type }
+        )
+    )
+)
+
+internal object ClassicPostSectionToStringFingerprint : Fingerprint(
+    name = "toString",
+    parameters = listOf(),
+    returnType = "Ljava/lang/String;",
+    strings = listOf(
+        "ClassicPostSection(linkId=",
+        ", data="
+    )
+)
+
+internal object ClassicPostSectionConstructorFingerprint : Fingerprint(
+    classFingerprint = ClassicPostSectionToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Classic post element.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = { ClassicPostElementToStringFingerprint.originalClassDef.type }
         )
     )
 )
@@ -282,5 +346,77 @@ internal object PostsToLoadLegacyFingerprint : Fingerprint(
         methodCall(smali = "Ljava/lang/Boolean;->booleanValue()Z"),
         opcode(Opcode.MOVE_RESULT, MatchAfterImmediately()),
         opcode(Opcode.IF_NEZ, MatchAfterImmediately())
+    )
+)
+
+internal object PostFlairFeedPresentationModelConstructorFingerprint : Fingerprint(
+    classFingerprint = PostFlairFeedPresentationModelToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Text.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;"
+        ),
+        // Rich text.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;",
+            location = MatchAfterImmediately()
+        ),
+        // Id.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;",
+            location = MatchAfterImmediately()
+        ),
+        // Community name.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;",
+            location = MatchAfterImmediately()
+        )
+    )
+)
+
+internal object PostFlairsElementConstructorFingerprint : Fingerprint(
+    classFingerprint = PostFlairsElementToStringFingerprint,
+    name = "<init>",
+    filters = listOf(
+        // Link id.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;"
+        ),
+        // Unique id.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;",
+            location = MatchAfterImmediately()
+        ),
+        // Promoted.
+        fieldAccess(
+            opcode = Opcode.IPUT_BOOLEAN,
+            definingClass = "this",
+            location = MatchAfterImmediately()
+        ),
+        // Identifier.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            location = MatchAfterImmediately()
+        ),
+        // Flairs.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            location = MatchAfterImmediately()
+        )
     )
 )

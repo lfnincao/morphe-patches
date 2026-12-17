@@ -38,7 +38,7 @@ public class UserStats {
      */
     public final long fetchTime;
 
-    public UserStats(String privateSBID, @NonNull JSONObject json) throws JSONException {
+    public UserStats(String privateSBID, JSONObject json) throws JSONException {
         privateUserID = privateSBID;
         publicUserID = json.getString("userID");
         userName = json.getString("userName");
@@ -64,11 +64,10 @@ public class UserStats {
     @NonNull
     @Override
     public String toString() {
-        // Do not include private user ID in toString().
+        // Do not include private user ID in toString(),
+        // Do not include public user id/name either.
         return "UserStats{"
-                + "publicUserID='" + publicUserID + '\''
-                + ", userName='" + userName + '\''
-                + ", reputation=" + reputation
+                + "reputation=" + reputation
                 + ", segmentCount=" + segmentCount
                 + ", ignoredSegmentCount=" + ignoredSegmentCount
                 + ", viewCount=" + viewCount

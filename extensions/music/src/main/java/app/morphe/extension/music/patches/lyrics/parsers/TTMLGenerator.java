@@ -24,10 +24,12 @@ import java.util.regex.Pattern;
 import app.morphe.extension.music.patches.lyrics.LyricsPresentation;
 import app.morphe.extension.music.patches.lyrics.SkipSegments;
 import app.morphe.extension.music.patches.lyrics.model.CreditInfo;
+import app.morphe.extension.music.patches.lyrics.model.CreditLink;
 import app.morphe.extension.music.patches.lyrics.model.Lyrics;
 import app.morphe.extension.music.patches.lyrics.model.LyricsLine;
 import app.morphe.extension.music.patches.lyrics.model.LyricsMerge;
 import app.morphe.extension.music.patches.lyrics.model.LyricsTextFormatter;
+import app.morphe.extension.shared.Utils;
 import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
 import app.morphe.extension.music.patches.lyrics.model.Word;
 import app.morphe.extension.music.settings.Settings;
@@ -162,6 +164,7 @@ public final class TTMLGenerator {
         String copyright = null;
         if (lyrics.credits() != null) {
             for (String credit : lyrics.credits()) {
+                credit = CreditLink.strip(credit);
                 if (copyright == null && isCopyright(credit)) {
                     copyright = COPYRIGHT_LABEL.matcher(credit).replaceFirst("").trim();
                 } else if (hasText(credit)) {
@@ -564,7 +567,7 @@ public final class TTMLGenerator {
     }
 
     private void appendRoleSpan(String role, String language, String text) {
-        if (sb.length() > 0 && sb.charAt(sb.length() - 1) != ' ') {
+        if (Utils.isNotEmpty(sb) && sb.charAt(sb.length() - 1) != ' ') {
             sb.append(' ');
         }
         sb.append("<span ttm:role=\"").append(role).append("\" xml:lang=\"")

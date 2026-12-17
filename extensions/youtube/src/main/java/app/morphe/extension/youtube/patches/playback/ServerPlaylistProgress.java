@@ -461,13 +461,22 @@ public final class ServerPlaylistProgress {
         }
         final JSONObject navigationEndpoint = renderer.optJSONObject("navigationEndpoint");
         final JSONObject watchEndpoint = navigationEndpoint == null ? null : navigationEndpoint.optJSONObject("watchEndpoint");
-        if (watchEndpoint != null && watchEndpoint.has("startTimeSeconds")) {
-            final long seconds = parseLong(watchEndpoint.opt("startTimeSeconds"), -1);
-            if (seconds > 0) {
-                row.startTimeMs = seconds * 1000;
-            }
-        }
+        row.startTimeMs = readResumeStartTime(watchEndpoint, row.positionKey, row.percent);
         return row;
+    }
+
+    /**
+     * A navigation timestamp alone can be a link offset rather than watch history.
+     * Accept it only on a row with evidence of partial playback, never estimate
+     * an offset from the percentage itself.
+     */
+    @Nullable
+    static Long readResumeStartTime(@Nullable JSONObject watchEndpoint, @Nullable String positionKey, int percent) {
+        if (watchEndpoint == null || percent >= 95 || (positionKey == null && percent <= 0)) {
+            return null;
+        }
+        final long seconds = parseLong(watchEndpoint.opt("startTimeSeconds"), -1);
+        return seconds > 0 && seconds <= Long.MAX_VALUE / 1000 ? seconds * 1000 : null;
     }
 
     /**

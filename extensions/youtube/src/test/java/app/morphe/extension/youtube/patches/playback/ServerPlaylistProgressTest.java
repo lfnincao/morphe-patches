@@ -39,4 +39,21 @@ public class ServerPlaylistProgressTest {
         assertNull(ServerPlaylistProgress.findPositionMs(new JSONObject(
                 "{\"key\":\"x\",\"buttonTouchFeedbackEnabled\":true}")));
     }
+
+    @Test
+    public void doesNotResumeUnwatchedOrFinishedRowsFromNavigationOffsets() throws Exception {
+        final JSONObject endpoint = new JSONObject().put("startTimeSeconds", 120);
+        assertNull(ServerPlaylistProgress.readResumeStartTime(endpoint, null, -1));
+        assertNull(ServerPlaylistProgress.readResumeStartTime(endpoint, null, 0));
+        assertNull(ServerPlaylistProgress.readResumeStartTime(endpoint, "resume-key", 100));
+    }
+
+    @Test
+    public void requiresAnExactOffsetEvenWhenTheRowShowsProgress() throws Exception {
+        assertNull(ServerPlaylistProgress.readResumeStartTime(new JSONObject(), null, 40));
+        assertNull(ServerPlaylistProgress.readResumeStartTime(new JSONObject(), "resume-key", 0));
+        final JSONObject endpoint = new JSONObject().put("startTimeSeconds", 120);
+        assertEquals(Long.valueOf(120_000L), ServerPlaylistProgress.readResumeStartTime(endpoint, null, 40));
+        assertEquals(Long.valueOf(120_000L), ServerPlaylistProgress.readResumeStartTime(endpoint, "resume-key", 0));
+    }
 }

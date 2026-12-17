@@ -7,12 +7,10 @@
 
 package app.morphe.extension.shared.settings.preference;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.preference.Preference;
 import android.util.AttributeSet;
-import android.util.Pair;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.LinearLayout;
@@ -27,6 +25,7 @@ import java.util.Map;
 
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.StringRef;
+import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.settings.IntegerSetting;
 import app.morphe.extension.shared.ui.CustomDialog;
 import app.morphe.extension.shared.ui.Dim;
@@ -84,7 +83,7 @@ public class SeekBarPreference extends Preference {
             Logger.printException(() -> "No seek bar range registered for: " + setting.key);
             return value;
         }
-        return Math.max(config.min(), Math.min(config.max(), value));
+        return Utils.clamp(value, config.min(), config.max());
     }
 
     public SeekBarPreference(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
@@ -167,7 +166,7 @@ public class SeekBarPreference extends Preference {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
 
-        // SeekBar row: min label — [value label + seekbar] — max label, all bottom-aligned.
+        // SeekBar row: min label - [value label + seekbar] - max label, all bottom-aligned.
         LinearLayout seekRow = new LinearLayout(context);
         seekRow.setOrientation(LinearLayout.HORIZONTAL);
         seekRow.setGravity(Gravity.BOTTOM);
@@ -199,27 +198,26 @@ public class SeekBarPreference extends Preference {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
 
-        Pair<Dialog, LinearLayout> dialogPair = CustomDialog.create(
-                context,
-                getTitle() != null ? getTitle().toString() : "",
-                null,
-                null,
-                null,
-                () -> config.setting.save(pending[0]),
-                () -> {},
-                StringRef.str("morphe_settings_reset"),
-                () -> {
+        new CustomDialog.Builder(context)
+                .setTitle(getTitle() != null ? getTitle().toString() : "")
+                .addContent(content)
+                .setOkButton(() -> {
+                    if (pending[0] != config.setting.get()) {
+                        config.setting.save(pending[0]);
+                        if (config.setting.rebootApp) {
+                            AbstractPreferenceFragment.setRestartNeeded();
+                        }
+                    }
+                })
+                .setCancelButton()
+                .setNeutralButton(StringRef.str("morphe_settings_reset"), () -> {
                     Integer defaultValue = config.setting.defaultValue;
                     pending[0] = defaultValue;
                     seekBar.setProgress(valueToProgress(config, defaultValue));
                     updateLabel(currentLabel, defaultValue, config);
-                },
-                false
-        );
-
-        // Insert content between title (index 0) and buttons (index 1).
-        dialogPair.second.addView(content, 1);
-        dialogPair.first.show();
+                })
+                .keepOpenOnNeutralClick()
+                .show();
     }
 
     private static void updateLabel(TextView label, int value, SeekBarConfig config) {
@@ -244,7 +242,7 @@ public class SeekBarPreference extends Preference {
     }
 
     public static int valueToProgress(SeekBarConfig config, int value) {
-        return (Math.max(config.min, Math.min(config.max, value)) - config.min) / config.step;
+        return (Utils.clamp(value, config.min, config.max) - config.min) / config.step;
     }
 
     public static int progressToValue(SeekBarConfig config, int progress) {

@@ -1,5 +1,6 @@
 /*
  * Copyright 2026 Morphe.
+ * https://github.com/MorpheApp/morphe-patches/pull/4709
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -11,8 +12,6 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Before;
 import org.junit.Test;
 
-import java.lang.reflect.Method;
-
 public class LyricsManagerMathTest {
 
     @Before
@@ -21,68 +20,66 @@ public class LyricsManagerMathTest {
     }
 
     @Test
-    public void correctSmoothEstimateLargeErrorUsesFullFactor() throws Exception {
-        assertEquals(200L, callCorrectSmoothEstimate(0L, 200L));
+    public void correctSmoothEstimateLargeErrorUsesFullFactor() {
+        assertEquals(300L, callCorrectSmoothEstimate(0L, 300L));
     }
 
     @Test
-    public void correctSmoothEstimateMediumErrorUsesEightyFive() throws Exception {
-        assertEquals(85L, callCorrectSmoothEstimate(0L, 100L));
+    public void correctSmoothEstimateMediumErrorUsesFortyFive() {
+        assertEquals(90L, callCorrectSmoothEstimate(0L, 200L));
     }
 
     @Test
-    public void correctSmoothEstimateSmallErrorUsesHalf() throws Exception {
-        assertEquals(10L, callCorrectSmoothEstimate(0L, 20L));
+    public void correctSmoothEstimateSmallErrorUsesTwenty() {
+        assertEquals(20L, callCorrectSmoothEstimate(0L, 100L));
     }
 
     @Test
-    public void correctSmoothEstimateNegativeError() throws Exception {
-        assertEquals(58L, callCorrectSmoothEstimate(100L, 50L));
+    public void correctSmoothEstimateNegativeError() {
+        assertEquals(90L, callCorrectSmoothEstimate(100L, 50L));
     }
 
     @Test
-    public void correctSmoothEstimateClampsToZero() throws Exception {
+    public void correctSmoothEstimateClampsToZero() {
         assertEquals(0L, callCorrectSmoothEstimate(0L, -100L));
     }
 
     @Test
-    public void correctSmoothEstimateNoError() throws Exception {
+    public void correctSmoothEstimateNoError() {
         assertEquals(100L, callCorrectSmoothEstimate(100L, 100L));
     }
 
     @Test
-    public void correctSmoothEstimateBoundaryError150() throws Exception {
-        assertEquals(128L, callCorrectSmoothEstimate(0L, 150L));
+    public void correctSmoothEstimateBoundaryError120() {
+        assertEquals(24L, callCorrectSmoothEstimate(0L, 120L));
     }
 
     @Test
-    public void correctSmoothEstimateBoundaryError151() throws Exception {
-        assertEquals(151L, callCorrectSmoothEstimate(0L, 151L));
+    public void correctSmoothEstimateBoundaryError121() {
+        assertEquals(54L, callCorrectSmoothEstimate(0L, 121L));
     }
 
     @Test
-    public void correctSmoothEstimateBoundaryError30() throws Exception {
-        assertEquals(15L, callCorrectSmoothEstimate(0L, 30L));
+    public void correctSmoothEstimateBoundaryError250() {
+        assertEquals(113L, callCorrectSmoothEstimate(0L, 250L));
     }
 
     @Test
-    public void correctSmoothEstimateBoundaryError31() throws Exception {
-        assertEquals(26L, callCorrectSmoothEstimate(0L, 31L));
+    public void correctSmoothEstimateBoundaryError251() {
+        assertEquals(251L, callCorrectSmoothEstimate(0L, 251L));
     }
 
     @Test
-    public void correctSmoothEstimateLargeNegative() throws Exception {
+    public void correctSmoothEstimateLargeNegative() {
         assertEquals(0L, callCorrectSmoothEstimate(0L, -200L));
     }
 
     @Test
-    public void correctSmoothEstimateFromNonZeroBase() throws Exception {
-        assertEquals(585L, callCorrectSmoothEstimate(500L, 600L));
+    public void correctSmoothEstimateFromNonZeroBase() {
+        assertEquals(520L, callCorrectSmoothEstimate(500L, 600L));
     }
 
-    private static long callCorrectSmoothEstimate(long current, long reported) throws Exception {
-        Method method = LyricsManager.class.getDeclaredMethod("correctSmoothEstimate", long.class, long.class);
-        method.setAccessible(true);
-        return (long) method.invoke(null, current, reported);
+    private static long callCorrectSmoothEstimate(long current, long reported) {
+        return PlaybackClock.correctSmoothEstimate(current, reported);
     }
 }

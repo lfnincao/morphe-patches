@@ -11,13 +11,16 @@
 package app.morphe.patches.youtube.layout.formfactor
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.registersUsed
 import app.morphe.patches.shared.misc.settings.preference.ListPreference
+import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
+import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
+import app.morphe.patches.shared.misc.settings.preference.noTitleUnsortedPreferenceCategory
+import app.morphe.patches.youtube.misc.cardisplay.carDisplayPatch
 import app.morphe.patches.youtube.misc.contexthook.Endpoint
+import app.morphe.patches.youtube.misc.contexthook.addBrowseClientFormFactorHook
 import app.morphe.patches.youtube.misc.contexthook.addClientFormFactorHook
 import app.morphe.patches.youtube.misc.contexthook.clientContextHookPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
@@ -33,7 +36,8 @@ private const val EXTENSION_CLASS =
 
 val changeFormFactorPatch = patch(
     name = "Change form factor",
-    description = "Adds an option to change the UI appearance to a phone, tablet, or automotive device.",
+    description = "Adds options to change the UI appearance to a phone, tablet, or automotive device, " +
+        "and to use the automotive layout and auto-hide the navigation bar on a car display.",
 ) {
     dependsOn(
         sharedExtensionPatch,
@@ -41,16 +45,27 @@ val changeFormFactorPatch = patch(
         clientContextHookPatch,
         navigationBarHookPatch,
         restoreOldVideoActionBarPatch,
+        carDisplayPatch,
     )
 
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
-        PreferenceScreen.GENERAL.addPreferences(
-            ListPreference("morphe_change_form_factor")
+        PreferenceScreen.APPEARANCE.addPreferences(
+            noTitleUnsortedPreferenceCategory(
+                ListPreference("morphe_change_form_factor"),
+                SwitchPreference("morphe_change_form_factor_car_display"),
+                SwitchPreference("morphe_change_form_factor_car_display_hide_navigation_bar"),
+                NonInteractivePreference(
+                    key = "morphe_change_form_factor_car_display_hide_navigation_bar_delay",
+                    tag = "app.morphe.extension.shared.settings.preference.SeekBarPreference",
+                    selectable = true
+                ),
+                SwitchPreference("morphe_change_form_factor_car_display_any"),
+            )
         )
 
-        getInnerTubeClientConfigFingerprint().let {
+        InnerTubeClientConfigFingerprint.let {
             it.method.apply {
                 val index = it.instructionMatches.last().index
                 val register = getInstruction<TwoRegisterInstruction>(index).registerA
@@ -77,10 +92,14 @@ val changeFormFactorPatch = patch(
             )
         }
 
-        getResponsiveContainerPropertiesFingerprint().method.addInstructions(
+        addBrowseClientFormFactorHook(
+            "$EXTENSION_CLASS->replaceBrowseFormFactor(ILjava/lang/String;)I"
+        )
+
+        ResponsiveContainerPropertiesFingerprint.method.addInstructions(
             0,
             """
-                invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->getResponsiveContainerWidth(I)I
+                invoke-static { p1 }, $EXTENSION_CLASS->getResponsiveContainerWidth(I)I
                 move-result p1
             """
         )
@@ -92,18 +111,13 @@ val changeFormFactorPatch = patch(
                 val instruction = match.instruction
                 val listRegister = instruction.registersUsed[0]
                 val listIndexRegister = instruction.registersUsed[1]
-                val freeRegister = findFreeRegister(
-                    index,
-                    listRegister,
-                    listIndexRegister
-                )
 
-                addInstructionsWithLabels(
+                addInstructions(
                     index,
                     """
                         invoke-static { v$listRegister, v$listIndexRegister }, $EXTENSION_CLASS->checkItemSectionRenderer(Ljava/util/List;I)Z
-                        move-result v$freeRegister
-                        if-nez v$freeRegister, :empty_list_check
+                        move-result t0
+                        if-nez t0, :empty_list_check
                         return-void
                         :empty_list_check
                         nop

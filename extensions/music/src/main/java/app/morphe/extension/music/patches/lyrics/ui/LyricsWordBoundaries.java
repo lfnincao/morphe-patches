@@ -32,6 +32,10 @@ final class LyricsWordBoundaries {
      * <p>Nothing here comes from the source, so every word is marked averaged.
      */
     static List<WordTiming> synthesizeLineWords(String text, long startMs, long endMs) {
+        return synthesizeLineWords(text, startMs, endMs, true);
+    }
+
+    static List<WordTiming> synthesizeLineWords(String text, long startMs, long endMs, boolean averaged) {
         int[] bounds = wordBoundaries(text);
         List<WordTiming> timings = new ArrayList<>();
         // A run and the character after it share a boundary, and the gaps between words are
@@ -56,7 +60,7 @@ final class LyricsWordBoundaries {
             final boolean trailSpace = bounds[i + 1] < text.length()
                     && Character.isWhitespace(text.charAt(bounds[i + 1]));
             timings.add(new WordTiming(bounds[i], bounds[i + 1], wordStart,
-                    Math.max(wordEnd, wordStart + 1), null, trailSpace, true));
+                    Math.max(wordEnd, wordStart + 1), null, trailSpace, averaged));
             seen++;
         }
         return timings;
@@ -127,7 +131,8 @@ final class LyricsWordBoundaries {
      */
     static List<int[]> wordBreakSpans(String text) {
         final boolean spaced = text.codePoints().anyMatch(LyricsWordBoundaries::isWhitespace);
-        final java.text.BreakIterator breaks = java.text.BreakIterator.getWordInstance(Locale.ROOT);
+        // ICU needs a Thai/Lao locale for dictionary breaks; ROOT reads the run as one word.
+        final java.text.BreakIterator breaks = java.text.BreakIterator.getWordInstance(wordLocale(text));
         breaks.setText(text);
 
         List<int[]> spans = new ArrayList<>();
@@ -160,6 +165,15 @@ final class LyricsWordBoundaries {
         return spans;
     }
 
+    private static Locale wordLocale(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x0E00 && c <= 0x0E7F) return Locale.forLanguageTag("th");
+            if (c >= 0x0E80 && c <= 0x0EFF) return Locale.forLanguageTag("lo");
+        }
+        return Locale.ROOT;
+    }
+
     static boolean hasCjkCodePoint(String text) {
         return text.codePoints().anyMatch(LyricsWordBoundaries::isCjkCodePoint);
     }
@@ -179,7 +193,7 @@ final class LyricsWordBoundaries {
     static List<WordTiming> synthesizeLineChars(String text, long startMs, long endMs) {
         int[] boundaries = clusterBoundaries(text);
         final int clusterCount = boundaries.length - 1;
-        if (clusterCount < 2 || endMs <= startMs) {
+        if (clusterCount < 1 || endMs <= startMs) {
             return Collections.emptyList();
         }
         List<WordTiming> timings = new ArrayList<>(clusterCount);
@@ -195,14 +209,26 @@ final class LyricsWordBoundaries {
 
     static int[] clusterBoundaries(String text) {
         BreakIterator iterator = BreakIterator.getCharacterInstance();
-        iterator.setText(text);
         List<Integer> bounds = new ArrayList<>();
         bounds.add(0);
-        for (int boundary = iterator.first();
-             boundary != BreakIterator.DONE;
-             boundary = iterator.next()) {
-            if (boundary > 0) {
-                bounds.add(boundary);
+        if (iterator != null) {
+            iterator.setText(text);
+            for (int boundary = iterator.first();
+                 boundary != BreakIterator.DONE;
+                 boundary = iterator.next()) {
+                if (boundary > 0) {
+                    bounds.add(boundary);
+                }
+            }
+        } else {
+            java.text.BreakIterator fallback = java.text.BreakIterator.getCharacterInstance(Locale.ROOT);
+            fallback.setText(text);
+            for (int boundary = fallback.first();
+                 boundary != java.text.BreakIterator.DONE;
+                 boundary = fallback.next()) {
+                if (boundary > 0) {
+                    bounds.add(boundary);
+                }
             }
         }
         int[] result = new int[bounds.size()];
@@ -228,12 +254,7 @@ final class LyricsWordBoundaries {
         return ScriptDetector.isCjkCodePoint(codePoint);
     }
 
-    /** A break may fall before or after it, since the script has no word spaces. */
-    static boolean isUnspacedCodePoint(int codePoint) {
-        return ScriptDetector.isUnspacedCodePoint(codePoint);
-    }
-
-    /** A CJK glyph spells a word on its own, so a neighbouring one is not part of a longer word. */
+    /** A CJK glyph spells a word on its own, so a neighboring one is not part of a longer word. */
     static boolean isWordContinuation(char c) {
         return Character.isLetterOrDigit(c) && !isCjkCodePoint(c);
     }

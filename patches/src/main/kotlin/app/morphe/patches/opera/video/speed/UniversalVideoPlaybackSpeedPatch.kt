@@ -18,7 +18,6 @@ import app.morphe.patches.opera.analytics.operaDisableAnalyticsPatch
 import app.morphe.patches.opera.manifest.operaRemoveAdTrackingPermissionsPatch
 import app.morphe.patches.opera.startup.operaHideBrokenInstallationDialogPatch
 import app.morphe.patches.opera.startup.operaIgnoreBootFailuresPatch
-import app.morphe.patches.shared.misc.bridge.addBridge
 import app.morphe.util.setExtensionIsPatchIncluded
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -200,17 +199,21 @@ private fun patchExtensionPatchDefaultPlaybackSpeed(speed: Float) {
 
     mutableClassDefBy(EXTENSION_CLASS).apply {
         methods.removeAll { it.name == "getPatchDefaultPlaybackSpeed" }
-        addBridge(
-            name = "getPatchDefaultPlaybackSpeed",
-            parameters = emptyList(),
-            returnType = "F",
-            registerCount = 1,
-            smali = """
-                $smaliConst
-                return v0
-            """,
-            accessFlags = AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
-        )
+        val method = ImmutableMethod(
+            type,
+            "getPatchDefaultPlaybackSpeed",
+            emptyList<ImmutableMethodParameter>(),
+            "F",
+            AccessFlags.PUBLIC.value or AccessFlags.STATIC.value,
+            null,
+            null,
+            MutableMethodImplementation(1),
+        ).toMutable()
+        method.addInstructions(0, """
+            $smaliConst
+            return v0
+        """)
+        methods.add(method)
     }
 }
 

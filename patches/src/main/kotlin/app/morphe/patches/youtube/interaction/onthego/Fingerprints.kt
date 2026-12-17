@@ -28,10 +28,11 @@ internal object OnTheGoSkipToNextActionFingerprint : Fingerprint(
 )
 
 /**
- * The first parameter is the On-the-go state.
+ * Constructor of the superclass of the media session actions. The first parameter is the On-the-go state.
+ * 21.47+ removes the constructor of the action, which only calls this one.
  */
 internal object OnTheGoSkipToNextActionConstructorFingerprint : Fingerprint(
-    classFingerprint = OnTheGoSkipToNextActionFingerprint,
+    definingClass = { OnTheGoSkipToNextActionFingerprint.originalClassDef.superclass!! },
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     name = "<init>"
 )
@@ -59,21 +60,52 @@ internal object SeekLengthConstructorFingerprint : Fingerprint(
     )
 )
 
-internal fun getOnTheGoStateConstructorFingerprint(stateClass: String) = object : Fingerprint(
-    definingClass = stateClass,
+internal object OnTheGoStateConstructorFingerprint : Fingerprint(
+    definingClass = { OnTheGoSkipToNextActionConstructorFingerprint.originalMethod.parameterTypes.first() },
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR),
     name = "<init>",
     filters = listOf(
         methodCall(smali = "Ljava/lang/Object;-><init>()V"),
         newInstance("Ljava/util/concurrent/atomic/AtomicBoolean;")
     )
-) {}
+)
+
+/**
+ * Returns if On-the-go is active.
+ * 21.48 and older.
+ */
+internal object OnTheGoStateGetterLegacyFingerprint : Fingerprint(
+    definingClass = { OnTheGoSkipToNextActionConstructorFingerprint.originalMethod.parameterTypes.first() },
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        // Older versions keep the state in a field of type Object, as the class is shared with other code.
+        methodCall(smali = "Ljava/util/concurrent/atomic/AtomicBoolean;->get()Z")
+    )
+)
+
+/**
+ * Returns if On-the-go is active.
+ * 21.49+ can also keep the state in an object, with the active field of [OnTheGoStateSetterFingerprint].
+ * Another method returns if it's active and not in another state of that object.
+ */
+internal object OnTheGoStateGetterFingerprint : Fingerprint(
+    definingClass = { OnTheGoSkipToNextActionConstructorFingerprint.originalMethod.parameterTypes.first() },
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Z",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(smali = "Ljava/util/concurrent/atomic/AtomicBoolean;->get()Z"),
+        fieldAccess(opcode = Opcode.IGET_BOOLEAN, location = MatchAfterWithin(5))
+    )
+)
 
 /**
  * Sets if On-the-go is active.
  */
-internal fun getOnTheGoStateSetterFingerprint(stateClass: String) = object : Fingerprint(
-    definingClass = stateClass,
+internal object OnTheGoStateSetterFingerprint : Fingerprint(
+    definingClass = { OnTheGoSkipToNextActionConstructorFingerprint.originalMethod.parameterTypes.first() },
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
     parameters = listOf("Z"),
@@ -84,4 +116,4 @@ internal fun getOnTheGoStateSetterFingerprint(stateClass: String) = object : Fin
             location = MatchAfterWithin(4)
         )
     )
-) {}
+)

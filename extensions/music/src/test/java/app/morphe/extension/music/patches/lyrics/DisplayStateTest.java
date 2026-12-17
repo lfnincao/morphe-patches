@@ -1,4 +1,9 @@
-/* Copyright 2026 Morphe. See the included NOTICE file for GPLv3 Section 7 terms that apply to this code. */
+/*
+ * Copyright 2026 Morphe.
+ * https://github.com/MorpheApp/morphe-patches/pull/4439
+ *
+ * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
+ */
 
 package app.morphe.extension.music.patches.lyrics;
 
@@ -39,7 +44,7 @@ public class DisplayStateTest {
         LyricsRequests.setCustomMatchMode(false);
     }
 
-    // ── helpers ──
+    // -- helpers --
 
     /** A synced lyrics object with word timings (syncRank 2). */
     private static Lyrics wordTimedLyrics() {
@@ -63,7 +68,7 @@ public class DisplayStateTest {
         return new ProviderFetch(lyrics, 80, false, false, 0);
     }
 
-    // ── accept: gating ──
+    // -- accept: gating --
 
     @Test
     public void nullPfReturnsFalse() {
@@ -90,7 +95,7 @@ public class DisplayStateTest {
         assertTrue(candidates.isEmpty());
     }
 
-    // ── accept: candidate appending ──
+    // -- accept: candidate appending --
 
     @Test
     public void validHighMatchAppendsScoredCandidate() {
@@ -107,7 +112,7 @@ public class DisplayStateTest {
         assertSame(lyrics, sc.lyrics());
     }
 
-    // ── accept: custom match mode ──
+    // -- accept: custom match mode --
 
     @Test
     public void customMatchModeUpdatesBestByCompositeAndReturnsFalse() {
@@ -134,7 +139,7 @@ public class DisplayStateTest {
         assertSame(lyrics, state.bestResult);
     }
 
-    // ── accept: blind fetch ──
+    // -- accept: blind fetch --
 
     @Test
     public void blindFetchAppendsCandidateButReturnsFalse() {
@@ -148,7 +153,7 @@ public class DisplayStateTest {
         assertNull(state.bestResult);
     }
 
-    // ── accept: wordSync branch ──
+    // -- accept: wordSync branch --
 
     @Test
     public void wordSyncRank2SetsBestResultReturnsTrueWhenNotExhaustive() {
@@ -181,7 +186,7 @@ public class DisplayStateTest {
         assertEquals(1, state.bestFallbackRank);
     }
 
-    // ── accept: non-wordSync branch ──
+    // -- accept: non-wordSync branch --
 
     @Test
     public void nonWordSyncRank1ReturnsTrueWhenStage12AndNotExhaustive() {
