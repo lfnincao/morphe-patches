@@ -1,3 +1,13 @@
+## [2.10.0](https://github.com/lfnincao/morphe-patches/compare/v2.9.0...v2.10.0) (2026-12-17)
+
+### ✨ New Features
+
+* **primevideo:** port Hoo-dles patches and extend playback speeds ([52c77f4](https://github.com/lfnincao/morphe-patches/commit/52c77f420dcaec51257cc7320e98cc9af6c5d67a))
+
+### 🐛 Bug Fixes
+
+* **primevideo:** declare the target APK's Android 9 minimum ([47a8ede](https://github.com/lfnincao/morphe-patches/commit/47a8edeac56b26c969d61c08481d4a04ac252206))
+
 ## [2.9.0](https://github.com/lfnincao/morphe-patches/compare/v2.8.2...v2.9.0) (2026-12-17)
 
 ### ✨ New Features

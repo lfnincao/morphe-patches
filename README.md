@@ -35,7 +35,7 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v2.9.0](https://github.com/lfnincao/morphe-patches/releases/tag/v2.9.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;327 patches total
+> **[v2.10.0](https://github.com/lfnincao/morphe-patches/releases/tag/v2.10.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;330 patches total
 <details>
 <summary>📦 YouTube Music&nbsp;&nbsp;•&nbsp;&nbsp;71 patches</summary>
 <br>
@@ -423,6 +423,23 @@ All modifications made by Morphe, along with their dates, can be found in the Gi
 | [Remove ad & tracking permissions](#remove-ad-tracking-permissions) | Drops ad-profiling and tracking permissions from the manifest: Privacy Sandbox (ACCESS_ADSERVICES_*), Google Advertising ID, Play install-referrer attribution, basic phone state and Huawei store junk. |  |
 | [Remove sponsored Speed Dial](#remove-sponsored-speed-dial) | Stops sponsored/partner tiles from appearing on the start page by making Opera's suggested-sites database queries return no rows. Regular Speed Dial entries and bookmarks are not affected. |  |
 | [Universal video playback speed](#universal-video-playback-speed) | Applies a configurable default playback speed to HTML5 video and audio on every page by injecting a script when a tab finishes loading (Vogelkop-style OperaWebContentsDelegate.loadingStateChanged hook + stock WebContentsImpl.e/MevqfbP8). Supports 0.25x through 3x (including 2.5x). Adds a Default playback speed row under Opera Settings → Media (FTL-Patches-style layout hook; SharedPreferences; Morphe option sets the initial default). Bundles ported Vogelkop-MorphePatches Opera base (ads, adblock, analytics, manifest, startup). Target: Opera Browser 103.3.5234.91185. Not compatible with the Clone app / package-rename patch. | • Default HTML5 playback speed |
+
+</details>
+
+<details>
+<summary>📦 Prime Video&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
+<br>
+
+**🎯 Supported versions:**
+
+| 3.0.452.1047 |
+| :---: |
+
+| 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
+|----------|----------------|-----------|
+| [Enable speed control](#enable-speed-control) | Enables the in-player speed menu and adds speeds from 1× to 2× in 0.05× steps. |  |
+| [Rename shared permissions](#rename-shared-permissions) | Rename certain permissions shared across Amazon apps. Applying this patch can fix installation errors, but can also break features in certain apps. |  |
+| [Skip ads](#skip-ads) | Automatically skips ads baked into the video stream. |  |
 
 </details>
 

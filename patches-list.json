@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "patches": [
     {
       "name": "A-B loop",
@@ -6938,6 +6938,33 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 26,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Enable speed control",
+      "description": "Enables the in-player speed menu and adds speeds from 1× to 2× in 0.05× steps.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.amazon.avod.thirdpartyclient",
+          "name": "Prime Video",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#177BCE",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.0.452.1047",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 28,
               "description": null
             }
           ]
@@ -16776,6 +16803,33 @@
       "options": []
     },
     {
+      "name": "Rename shared permissions",
+      "description": "Rename certain permissions shared across Amazon apps. Applying this patch can fix installation errors, but can also break features in certain apps.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.amazon.avod.thirdpartyclient",
+          "name": "Prime Video",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#177BCE",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.0.452.1047",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 28,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Replay slower button",
       "description": "Adds options to rewind and play part of the video at a slower speed, with a player button or by swiping left on the video.",
       "default": true,
@@ -18846,6 +18900,33 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 26,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Skip ads",
+      "description": "Automatically skips ads baked into the video stream.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.amazon.avod.thirdpartyclient",
+          "name": "Prime Video",
+          "description": null,
+          "apkFileType": null,
+          "appIconColor": "#177BCE",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.0.452.1047",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 28,
               "description": null
             }
           ]
