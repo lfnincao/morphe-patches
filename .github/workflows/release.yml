@@ -18,10 +18,11 @@ on:
   push:
     branches:
       - main
+      - ci/recover-morphe-v2.9.0
 
 jobs:
   release:
-    if: github.event_name != 'workflow_dispatch' || inputs.recovery_tag == ''
+    if: (github.event_name == 'push' && github.ref_name == 'main') || (github.event_name == 'workflow_dispatch' && inputs.recovery_tag == '')
     name: Release
     permissions:
       contents: write
@@ -74,7 +75,7 @@ jobs:
           subject-path: patches/build/libs/patches-*.mpp
 
   recover-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.recovery_tag != ''
+    if: (github.event_name == 'workflow_dispatch' && inputs.recovery_tag != '') || (github.event_name == 'push' && github.ref_name == 'ci/recover-morphe-v2.9.0')
     name: Recover release
     permissions:
       contents: write
@@ -89,13 +90,13 @@ jobs:
             exit 1
           fi
         env:
-          TAG: ${{ inputs.recovery_tag }}
+          TAG: ${{ inputs.recovery_tag || 'v2.9.0' }}
           REPLACE: ${{ inputs.replace_existing }}
           GH_TOKEN: ${{ github.token }}
       - name: Checkout release tag
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.recovery_tag }}
+          ref: ${{ inputs.recovery_tag || 'v2.9.0' }}
       - name: Install fork public key
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,20 +117,26 @@ jobs:
           ./gradlew :patches:buildAndroid
       - name: Verify bundle signature
         env:
-          TAG: ${{ inputs.recovery_tag }}
+          TAG: ${{ inputs.recovery_tag || 'v2.9.0' }}
         run: |
           python3 -m pip install cryptography
           python3 -c 'import base64, hashlib, pathlib, zipfile; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; p = pathlib.Path("patches/build/libs/patches-" + __import__("os").environ["TAG"][1:] + ".mpp"); data = p.read_bytes(); comment = zipfile.ZipFile(p).comment; magic, key, sig = comment.split(); assert magic == b"MorpheSig1" and key.decode() == pathlib.Path("morphe-signing.pub").read_text().strip(); unsigned = data[:-len(comment)-2] + b"\x00\x00"; Ed25519PublicKey.from_public_bytes(base64.b64decode(key)).verify(base64.b64decode(sig), magic + hashlib.sha256(unsigned).digest()); print("Bundle signature verified")'
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.recovery_tag }}
+          TAG: ${{ inputs.recovery_tag || 'v2.9.0' }}
           REPLACE: ${{ inputs.replace_existing }}
         run: |
           bundle="patches/build/libs/patches-${TAG#v}.mpp"
           if [[ "$REPLACE" == true ]]; then
             gh release upload "$TAG" "$bundle" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            python3 -c 'import json; open("release-notes.txt", "w", encoding="utf-8").write(json.load(open("patches-bundle.json", encoding="utf-8"))["description"])'
+            cat > release-notes.txt <<'NOTES'
+          - Synced the fork with upstream Morphe v2.6.0.
+          - YouTube: playlist resume now uses exact positions instead of guessing from thumbnail progress.
+          - Preserved the fork’s custom patches and signing key.
+
+          [Full changelog](https://github.com/lfnincao/morphe-patches/blob/v2.9.0/CHANGELOG.md)
+          NOTES
             gh release create "$TAG" "$bundle" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file release-notes.txt
           fi
