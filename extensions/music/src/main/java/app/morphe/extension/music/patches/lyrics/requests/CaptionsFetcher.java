@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import app.morphe.extension.music.patches.lyrics.LyricsAvailability;
 import app.morphe.extension.music.patches.lyrics.model.Lyrics;
 import app.morphe.extension.music.patches.lyrics.model.LyricsLine;
 import app.morphe.extension.music.patches.lyrics.model.TrackInfo;
@@ -36,10 +37,12 @@ import app.morphe.extension.music.patches.lyrics.model.Word;
 import app.morphe.extension.music.settings.Settings;
 import app.morphe.extension.music.shared.VideoInformation;
 import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.innertube.utils.AuthUtils;
 import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.spoof.ClientType;
 import app.morphe.extension.shared.spoof.potoken.PoTokenManager;
+import app.morphe.extension.shared.spoof.requests.VisitorIdRequester;
 
 @SuppressWarnings("unused")
 public final class CaptionsFetcher {
@@ -259,7 +262,8 @@ public final class CaptionsFetcher {
         String resolvedPoToken = extractPoToken(json);
         if (resolvedPoToken == null || resolvedPoToken.isEmpty()) {
             try {
-                resolvedPoToken = PoTokenManager.getPlayerPoToken(ClientType.ANDROID, videoId);
+                resolvedPoToken = PoTokenManager.getPlayerPoToken(videoId,
+                        VisitorIdRequester.getVisitorId(ClientType.ANDROID, null));
             } catch (Exception ex) {
                 Logger.printDebug(() -> "Could not resolve a player PoToken", ex);
             }
@@ -652,7 +656,7 @@ public final class CaptionsFetcher {
     private static CaptionTrack selectTranslationTrack(List<CaptionTrack> tracks,
                                                        String primaryLang,
                                                        @Nullable String sourceLangCode) {
-        String sysLang = LyricsRequests.primarySubtag(LyricsRequests.translationLanguage());
+        String sysLang = LyricsRequests.primarySubtag(LyricsAvailability.translationLanguage());
         if (sysLang.isEmpty()) {
             return null;
         }
@@ -725,8 +729,7 @@ public final class CaptionsFetcher {
             if (eq > 0) {
                 String key = entry.substring(0, eq).trim();
                 if (COOKIE_KEYS.contains(key)) {
-                    //noinspection SizeReplaceableByIsEmpty
-                    if (sb.length() > 0) sb.append("; ");
+                    if (Utils.isNotEmpty(sb)) sb.append("; ");
                     sb.append(entry);
                 }
             }
@@ -765,8 +768,7 @@ public final class CaptionsFetcher {
         for (String part : value.split("[;\\r\\n]+")) {
             String trimmed = part.trim();
             if (trimmed.isEmpty() || trimmed.indexOf('=') <= 0) continue;
-            //noinspection SizeReplaceableByIsEmpty
-            if (sb.length() > 0) sb.append("; ");
+            if (Utils.isNotEmpty(sb)) sb.append("; ");
             sb.append(trimmed);
         }
         return sb.toString();
@@ -796,7 +798,9 @@ public final class CaptionsFetcher {
             byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(hash.length * 2);
             for (byte b : hash) {
-                hex.append(String.format("%02x", b));
+                // Must not use the locale of the device, whose digits are not ASCII for some
+                // languages, and the hash would then be rejected.
+                hex.append(String.format(Locale.US, "%02x", b));
             }
             return "SAPISIDHASH " + timestamp + "_" + hex;
         } catch (Exception ex) {
@@ -1157,7 +1161,7 @@ public final class CaptionsFetcher {
             Lyrics result = outcome.lyrics;
             if (outcome.translationLyrics != null && !outcome.translationLyrics.isEmpty()) {
                 Map<String, List<LyricsLine>> translations = new HashMap<>();
-                translations.put(LyricsRequests.translationLanguage(),
+                translations.put(LyricsAvailability.translationLanguage(),
                         outcome.translationLyrics.lines());
                 result = new Lyrics(result.lines(), result.providerName(), result.synced(),
                         result.romanization(), translations,

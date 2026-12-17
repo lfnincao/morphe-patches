@@ -13,13 +13,13 @@ package app.morphe.extension.youtube.niconicocomments;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Point;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.Display;
@@ -39,6 +39,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import app.morphe.extension.shared.Logger;
+import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.settings.preference.SeekBarPreference;
 import app.morphe.extension.youtube.settings.Settings;
@@ -48,7 +49,13 @@ import app.morphe.extension.youtube.settings.Settings;
  */
 final class NiconicoCommentsOverlayView extends View {
     private static final long IDLE_FRAME_DELAY_MS = 250;
+    /**
+     * Comments in picture-in-picture are not scaled down below this font size.
+     */
+    private static final int PIP_MIN_FONT_SIZE_SP = 10;
     private static final int MEMBERSHIP_COLOR = Color.rgb(43, 166, 64);
+    /** Text darker than this has a white outline instead of a black one. */
+    private static final int DARK_TEXT_MAX_LUMINANCE = 64;
     private static final long EMOJI_PREFETCH_MS = 1_000;
     private static final int EMOJI_CONNECT_TIMEOUT_MS = 5_000;
     private static final int EMOJI_READ_TIMEOUT_MS = 10_000;
@@ -73,6 +80,16 @@ final class NiconicoCommentsOverlayView extends View {
     private String videoId = "";
     private boolean overlayActive;
     private boolean videoPlaying;
+    private boolean pictureInPicture;
+    /**
+     * Size of a layout pixel in view pixels. Comments are measured and placed in layout pixels.
+     */
+    private float layoutScale = 1;
+    /**
+     * Layout width and lane count the comments were last placed with.
+     */
+    private float placedWidth;
+    private int placedLaneCount;
     @Nullable
     private Window activityWindow;
     /**
@@ -82,6 +99,7 @@ final class NiconicoCommentsOverlayView extends View {
     private int maxRefreshRate = SeekBarPreference.clampToRange(Settings.NICONICO_COMMENTS_MAX_REFRESH_RATE);
     private float requestedRefreshRate;
     private int fontSizeSp = SeekBarPreference.clampToRange(Settings.NICONICO_COMMENTS_FONT_SIZE);
+    private int fontColor = Color.WHITE;
     private int opacityPercent = SeekBarPreference.clampToRange(Settings.NICONICO_COMMENTS_OPACITY);
     private int displayAreaPercent = SeekBarPreference.clampToRange(Settings.NICONICO_COMMENTS_DISPLAY_AREA);
     private float laneHeight;
@@ -141,6 +159,17 @@ final class NiconicoCommentsOverlayView extends View {
         requestNextFrame();
     }
 
+    void setPictureInPicture(boolean nextPictureInPicture) {
+        if (pictureInPicture == nextPictureInPicture) {
+            return;
+        }
+        pictureInPicture = nextPictureInPicture;
+        if (getHeight() > 0) {
+            updateLayout();
+        }
+        invalidate();
+    }
+
     void setCommentFontSizeSp(int nextFontSizeSp) {
         if (fontSizeSp == nextFontSizeSp) {
             return;
@@ -151,6 +180,27 @@ final class NiconicoCommentsOverlayView extends View {
             redistributeLanes();
         }
         invalidate();
+    }
+
+    void setCommentFontColor(int nextFontColor) {
+        if (fontColor == nextFontColor) {
+            return;
+        }
+        fontColor = nextFontColor;
+        invalidate();
+    }
+
+    /**
+     * Uses a white outline for very dark text colors so they stay readable over dark video scenes,
+     * and a black outline otherwise.
+     */
+    static int strokeColorFor(int color) {
+        final int r = (color >> 16) & 0xFF;
+        final int g = (color >> 8) & 0xFF;
+        final int b = color & 0xFF;
+        // Perceived brightness (ITU-R BT.601 weights), from 0 to 255.
+        final int luminance = (299 * r + 587 * g + 114 * b) / 1000;
+        return luminance < DARK_TEXT_MAX_LUMINANCE ? Color.WHITE : Color.BLACK;
     }
 
     void setCommentOpacityPercent(int nextOpacityPercent) {
@@ -231,19 +281,64 @@ final class NiconicoCommentsOverlayView extends View {
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
         if (height > 0 && (height != oldHeight || width != oldWidth)) {
-            redistributeLanes();
+            updateLayout();
             requestNextFrame();
         }
     }
 
     /**
-     * Places the comments again with the current sizes. A new size always comes through here.
+     * Sets the scale for the current size, and places the comments again if the size they are laid out in
+     * changed by more than rounding. A resized picture-in-picture window mostly changes only the scale,
+     * and the comments keep their lanes then.
+     */
+    private void updateLayout() {
+        layoutScale = getLayoutScale();
+        if (getLaneCount() != placedLaneCount || Math.abs(getLayoutWidth() - placedWidth) > placedWidth / 100) {
+            redistributeLanes();
+        }
+    }
+
+    /**
+     * Places the comments again with the current sizes.
      */
     private void redistributeLanes() {
+        layoutScale = getLayoutScale();
         // Half the font size between comments, and at least room for the backgrounds of paid messages.
         float minGap = Math.max(fillPaint.getTextSize() / 2, 2 * backgroundPadding + strokePaint.getStrokeWidth());
-        schedule.setLayout(getWidth(), minGap, this::measureCommentWidth);
-        schedule.redistributeLanes(getLaneCount());
+        placedWidth = getLayoutWidth();
+        placedLaneCount = getLaneCount();
+        schedule.setLayout(placedWidth, minGap, this::measureCommentWidth);
+        schedule.redistributeLanes(placedLaneCount);
+    }
+
+    @SuppressWarnings("deprecation")
+    private float getLayoutScale() {
+        Display display = getDisplay();
+        if (!pictureInPicture || display == null) {
+            return 1;
+        }
+        // The size of the display and not of the window. The maximum window metrics need Android 11.
+        Point displaySize = new Point();
+        display.getRealSize(displaySize);
+        return getPictureInPictureScale(Math.max(getWidth(), getHeight()),
+                Math.min(displaySize.x, displaySize.y), fontSizeSp);
+    }
+
+    /**
+     * Comments in picture-in-picture are laid out for a player as wide as the shorter side of the display,
+     * which the player in portrait is, and are scaled down to the window. So the window shows as many
+     * comments as that player, and the comments grow and shrink with the window.
+     *
+     * @param windowSize  Length of the longer side of the window.
+     * @param displaySize Length of the shorter side of the display.
+     * @return The scale, which keeps the comments at {@link #PIP_MIN_FONT_SIZE_SP} or larger.
+     */
+    static float getPictureInPictureScale(int windowSize, int displaySize, int fontSizeSp) {
+        if (displaySize <= 0) {
+            return 1;
+        }
+        final float minScale = (float) PIP_MIN_FONT_SIZE_SP / fontSizeSp;
+        return Math.min(1, Math.max(minScale, (float) windowSize / displaySize));
     }
 
     @Override
@@ -265,6 +360,8 @@ final class NiconicoCommentsOverlayView extends View {
 
         schedule.removeExpired(videoTimeMs);
         updateEmojiDemand(videoTimeMs);
+        canvas.scale(layoutScale, layoutScale);
+        final float width = getLayoutWidth();
         int laneCount = getLaneCount();
         boolean hasActiveOrUpcomingComment = false;
         boolean hasVisibleComment = false;
@@ -280,7 +377,7 @@ final class NiconicoCommentsOverlayView extends View {
             NiconicoComment comment = scheduled.comment();
             float commentWidth = measureCommentWidth(comment);
             float progress = (float) elapsedMs / schedule.getCommentDurationMs();
-            float x = getWidth() - (progress * (getWidth() + commentWidth));
+            float x = width - (progress * (width + commentWidth));
             float y = firstBaseline + (Math.floorMod(scheduled.lane(), laneCount) * laneHeight);
 
             if (comment.backgroundColor() != Color.TRANSPARENT) {
@@ -296,10 +393,9 @@ final class NiconicoCommentsOverlayView extends View {
                 );
             }
 
-            fillPaint.setColor(applyOpacity(
-                    comment.membership() ? MEMBERSHIP_COLOR : Color.WHITE
-            ));
-            strokePaint.setColor(applyOpacity(Color.BLACK));
+            final int textColor = comment.membership() ? MEMBERSHIP_COLOR : fontColor;
+            fillPaint.setColor(applyOpacity(textColor));
+            strokePaint.setColor(applyOpacity(strokeColorFor(textColor)));
             drawCommentSegments(canvas, comment, x, y);
         }
 
@@ -373,11 +469,10 @@ final class NiconicoCommentsOverlayView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        Context context = getContext();
-        while (context instanceof ContextWrapper && !(context instanceof Activity)) {
-            context = ((ContextWrapper) context).getBaseContext();
-        }
-        activityWindow = context instanceof Activity activity ? activity.getWindow() : null;
+        Activity activity = Utils.findActivity(getContext());
+        activityWindow = activity != null ? activity.getWindow() : null;
+        // Configuration changes are not reported while detached.
+        NiconicoCommentsController.onConfigurationChanged(getResources().getConfiguration());
     }
 
     @Override
@@ -385,6 +480,15 @@ final class NiconicoCommentsOverlayView extends View {
         super.onDetachedFromWindow();
         setHighFrameRate(false);
         activityWindow = null;
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) {
+            // Applies the settings changed while the settings were open.
+            NiconicoCommentsController.updateViewState();
+        }
     }
 
     private void applyFontSize() {
@@ -396,11 +500,15 @@ final class NiconicoCommentsOverlayView extends View {
         firstBaseline = -fontMetrics.ascent + (12 * density);
     }
 
+    private float getLayoutWidth() {
+        return getWidth() / layoutScale;
+    }
+
     /**
      * @return The number of lanes that fit in the display area, which starts at the top of the player.
      */
     private int getLaneCount() {
-        float height = getHeight() * displayAreaPercent / 100f;
+        float height = getHeight() / layoutScale * displayAreaPercent / 100f;
         return Math.max(1, (int) ((height - firstBaseline) / laneHeight) + 1);
     }
 

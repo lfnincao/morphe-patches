@@ -13,15 +13,15 @@ package app.morphe.patches.youtube.ad
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
 import app.morphe.patcher.InstructionLocation.MatchAfterWithin
-import app.morphe.patcher.OpcodesFilter
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
-import app.morphe.patcher.string
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resourceLiteral
+import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private val ADD_METHOD_CALL = methodCall(
     opcode = Opcode.INVOKE_VIRTUAL,
@@ -48,20 +48,32 @@ internal object FullScreenEngagementAdContainerFingerprint : Fingerprint(
     )
 )
 
+/**
+ * 21.48 and older.
+ */
 internal object GetPremiumViewFingerprint : Fingerprint(
     definingClass = "Lcom/google/android/apps/youtube/app/red/presenter/CompactYpcOfferModuleView;",
     name = "onMeasure",
     accessFlags = listOf(AccessFlags.PROTECTED, AccessFlags.FINAL),
     returnType = "V",
     parameters = listOf("I", "I"),
-    filters = OpcodesFilter.opcodesToFilters(
-        Opcode.ADD_INT_2ADDR,
-        Opcode.ADD_INT_2ADDR,
-        Opcode.INVOKE_VIRTUAL,
-        Opcode.RETURN_VOID,
+    filters = listOf(
+        methodCall(
+            opcode = Opcode.INVOKE_VIRTUAL,
+            definingClass = "this",
+            name = "setMeasuredDimension",
+            parameters = listOf("I", "I"),
+            returnType = "V"
+        ),
+        opcode(Opcode.RETURN_VOID, MatchAfterImmediately())
     )
 )
 
+/**
+ * Shows the timely shelf of the player overlay for a single overlay layout.
+ * The last match reads the layout field that marks it as a timely shelf layout,
+ * which is also read when an A/B flag (21.38+) skips the layout id check.
+ */
 internal object PlayerOverlayTimelyShelfFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
@@ -69,7 +81,25 @@ internal object PlayerOverlayTimelyShelfFingerprint : Fingerprint(
     filters = listOf(
         string("player_overlay_timely_shelf"),
         methodCall(smali = "Ljava/lang/String;->equals(Ljava/lang/Object;)Z", location = MatchAfterWithin(5)),
-        opcode(Opcode.MOVE_RESULT, MatchAfterImmediately())
+        opcode(Opcode.MOVE_RESULT, MatchAfterImmediately()),
+        fieldAccess(opcode = Opcode.IGET_BOOLEAN, type = "Z", location = MatchAfterWithin(5))
+    )
+)
+
+/**
+ * 21.43+ Shows the timely shelves of the player overlay for all their layouts at once.
+ */
+internal fun playerOverlayTimelyShelvesFingerprint(timelyShelfLayoutField: FieldReference) = Fingerprint(
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf("Ljava/lang/Object;"),
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT, type = timelyShelfLayoutField.definingClass),
+        fieldAccess(
+            reference = timelyShelfLayoutField,
+            opcode = Opcode.IGET_BOOLEAN,
+            location = MatchAfterImmediately()
+        )
     )
 )
 

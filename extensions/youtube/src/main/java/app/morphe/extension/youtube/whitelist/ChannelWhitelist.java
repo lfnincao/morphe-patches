@@ -54,13 +54,13 @@ public final class ChannelWhitelist {
 
         if (Settings.ADS_CHANNEL_WHITELIST_FLYOUT_MENU.get()) {
             Drawable icon = ResourceUtils.getDrawable(Utils.appIsUsingBoldIcons()
-                    ? "morphe_settings_screen_01_ads_bold" : "morphe_settings_screen_01_ads");
+                    ? "morphe_settings_screen_ads_bold" : "morphe_settings_screen_ads");
             nextButtonIndex = addWhitelistButton(flyoutPanel, WhitelistType.ADS, icon, nextButtonIndex);
         }
 
         if (Settings.PLAYBACK_SPEED_CHANNEL_WHITELIST_FLYOUT_MENU.get()) {
             Drawable icon = ResourceUtils.getDrawable(Utils.appIsUsingBoldIcons()
-                    ? "morphe_settings_screen_12_video_bold" : "morphe_settings_screen_12_video");
+                    ? "morphe_settings_screen_video_bold" : "morphe_settings_screen_video");
             nextButtonIndex = addWhitelistButton(flyoutPanel, WhitelistType.PLAYBACK_SPEED, icon, nextButtonIndex);
         }
 
@@ -132,7 +132,7 @@ public final class ChannelWhitelist {
         // Reparsing only when the raw value changed also picks up setting imports.
         if (!json.equals(cachedJson.get(type))) {
             cachedJson.put(type, json);
-            cachedChannels.put(type, parse(json));
+            cachedChannels.put(type, parse(type, json));
         }
         return cachedChannels.get(type);
     }
@@ -173,12 +173,14 @@ public final class ChannelWhitelist {
         }
     }
 
-    private static Map<String, String> parse(String json) {
+    private static Map<String, String> parse(WhitelistType type, String json) {
         Map<String, String> channels = new LinkedHashMap<>();
         try {
             if (!json.isEmpty()) {
                 JSONArray whitelist = new JSONArray(json);
                 for (int i = 0, length = whitelist.length(); i < length; i++) {
+                    // Skip only the malformed entry. It cannot whitelist anything, and
+                    // the valid entries after it must still be read.
                     JSONObject entry = whitelist.optJSONObject(i);
                     if (entry != null) {
                         String id = entry.optString("id");
@@ -189,7 +191,11 @@ public final class ChannelWhitelist {
                 }
             }
         } catch (Exception ex) {
+            // The stored value is not a readable whitelist at all. Reset it instead of
+            // returning an empty list that the next add/remove would save back.
             Logger.printInfo(() -> "Whitelist JSON parse error, resetting", ex);
+            type.setting.resetToDefault();
+            return Collections.emptyMap();
         }
         return Collections.unmodifiableMap(channels);
     }

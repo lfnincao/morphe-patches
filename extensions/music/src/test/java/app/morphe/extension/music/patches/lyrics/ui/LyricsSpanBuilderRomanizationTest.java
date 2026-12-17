@@ -1,5 +1,6 @@
 /*
  * Copyright 2026 Morphe.
+ * https://github.com/MorpheApp/morphe-patches/pull/4709
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
@@ -35,15 +36,17 @@ public class LyricsSpanBuilderRomanizationTest {
 
     private static String joinedRomaji(List<WordTiming> timings) {
         StringBuilder out = new StringBuilder();
+        boolean pendingSpace = false;
         for (WordTiming timing : timings) {
             String romaji = timing.romaji();
             if (romaji == null || romaji.trim().isEmpty()) {
                 continue;
             }
-            if (out.length() > 0) {
+            if (pendingSpace && !out.isEmpty()) {
                 out.append(' ');
             }
             out.append(romaji.trim());
+            pendingSpace = timing.hasTrailingSpace() || romaji.endsWith(" ");
         }
         return out.toString();
     }

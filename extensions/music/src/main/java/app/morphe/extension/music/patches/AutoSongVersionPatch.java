@@ -23,9 +23,12 @@ import static app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.rem
 import static app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.runOnQueueExecutor;
 import static app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.switchInQueue;
 import static app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.videoAt;
-import static app.morphe.extension.music.patches.album.PlayAlbumSongsPatch.DONT_PLAY_VIDEO_SETTING_KEY;
-import static app.morphe.extension.music.patches.album.PlayAlbumSongsPatch.MAX_MILLISECONDS_TO_WAIT_FOR_ALBUM;
 import static app.morphe.extension.music.patches.album.PlayAlbumSongsPatch.YOUTUBE_MUSIC_ALBUM_PREFIX;
+import static app.morphe.extension.music.shared.WebRequests.ALBUMS_FILTER;
+import static app.morphe.extension.music.shared.WebRequests.SONGS_FILTER;
+import static app.morphe.extension.music.shared.WebRequests.collectRenderers;
+import static app.morphe.extension.music.shared.WebRequests.requestWeb;
+import static app.morphe.extension.music.shared.WebRequests.requestWebRemix;
 
 import android.content.SharedPreferences;
 import android.os.SystemClock;
@@ -35,23 +38,16 @@ import androidx.annotation.Nullable;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.IOException;
-import java.io.OutputStream;
 import java.lang.ref.WeakReference;
-import java.net.HttpURLConnection;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +56,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import app.morphe.extension.music.patches.EnableAudioVideoSwitchPatch.QueueAccess;
+import app.morphe.extension.music.patches.album.PlayAlbumSongsPatch;
 import app.morphe.extension.music.patches.album.PlaylistRequest;
 import app.morphe.extension.music.patches.jam.QueueCommand;
 import app.morphe.extension.music.settings.Settings;
@@ -67,7 +64,6 @@ import app.morphe.extension.music.shared.VideoInformation;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.patches.OfflineVideoExporter;
-import app.morphe.extension.shared.requests.Requester;
 import app.morphe.extension.shared.spoof.requests.StreamingDataRequest;
 
 /**
@@ -84,15 +80,24 @@ public final class AutoSongVersionPatch {
     private record LateInsert(String songId, String playingVideoId) {
     }
 
+    /** Key of the stock 'Don't play music videos' setting. */
+    private static final String DONT_PLAY_VIDEO_SETTING_KEY = "pref_key_dont_play_video";
+
+    /** Giving up leaves the track to the search below. */
+    private static final long MAX_MILLISECONDS_TO_WAIT_FOR_ALBUM = 5000;
+
     private static final String NEXT_URL = INNERTUBE_URL + "next" + INNERTUBE_KEY_QUERY;
     private static final String PLAYER_URL = INNERTUBE_URL + "player" + INNERTUBE_KEY_QUERY;
-    private static final String WEB_CLIENT_VERSION = "1.20260914.01.00";
-    private static final long DAY_MILLISECONDS = 86_400_000L;
-    private static final int CONNECT_TIMEOUT_MILLISECONDS = 5_000;
-    private static final int READ_TIMEOUT_MILLISECONDS = 8_000;
 
-    /** Limits a search to the Songs tab. */
-    private static final String SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA==";
+    /** The YouTube watch page, the only one with the card that names the album of a music video. */
+    private static final String YOUTUBE_NEXT_URL = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+    private static final String YOUTUBE_CLIENT_NAME = "WEB";
+    private static final String YOUTUBE_CLIENT_VERSION_MAJOR = "2";
+    private static final String YOUTUBE_CLIENT_VERSION = "2.20260914.01.00";
+
+    private static final int ALBUMS_TO_CHECK = 3;
+    private static final int ALBUMS_TO_REMEMBER = 20;
+
     private static final int MAX_LENGTH_DIFFERENCE_SECONDS = 45;
     private static final String NO_SONG_VERSION = "";
 
@@ -119,6 +124,10 @@ public final class AutoSongVersionPatch {
     /** So a failed track isn't retried on every queue change. */
     private static final Map<String, Long> failedTracks = Collections.synchronizedMap(
             Utils.createSizeRestrictedMap(SONG_VERSIONS_TO_REMEMBER));
+
+    /** Music video to song of every album queue fetched, by album playlist id. */
+    private static final Map<String, Map<String, String>> albumSongs = Collections.synchronizedMap(
+            Utils.createSizeRestrictedMap(ALBUMS_TO_REMEMBER));
 
     private static final AtomicBoolean lookingAhead = new AtomicBoolean();
     private static final AtomicBoolean lookAheadRequested = new AtomicBoolean();
@@ -541,7 +550,8 @@ public final class AutoSongVersionPatch {
     }
 
     /**
-     * @return Song with the same title, artist and about the same length, or NO_SONG_VERSION.
+     * @return Song of the music video on its album, otherwise a song with the same title, artist
+     *         and about the same length, or NO_SONG_VERSION.
      */
     private static String findSongVersion(String videoId) throws Exception {
         JSONObject track = findQueueTrack(videoId);
@@ -553,6 +563,13 @@ public final class AutoSongVersionPatch {
 
         final String videoType = musicVideoType(endpoint);
         if (AUDIO_TYPE.equals(videoType)) return NO_SONG_VERSION;
+
+        try {
+            String albumSongId = findAlbumSong(videoId);
+            if (!albumSongId.isEmpty()) return albumSongId;
+        } catch (Exception ex) {
+            Logger.printInfo(() -> "song version album lookup failed: " + videoId, ex);
+        }
 
         String title = runsText(track.optJSONObject("title"));
         JSONArray byline = runs(track.optJSONObject("longBylineText"));
@@ -614,6 +631,96 @@ public final class AutoSongVersionPatch {
         return firstMatch;
     }
 
+    /**
+     * The music card of the YouTube watch page names the album of a music video. Album queues
+     * list each music video with the id of its song, so the song is exact and a wrong card
+     * or album only finds nothing.
+     *
+     * @return Song of the music video on its album, or NO_SONG_VERSION.
+     */
+    private static String findAlbumSong(String videoId) throws Exception {
+        JSONObject card = findMusicCard(videoId);
+        if (card == null) return NO_SONG_VERSION;
+
+        JSONObject albumText = card.optJSONObject("secondarySubtitle");
+        String album = albumText == null ? "" : albumText.optString("content", "");
+        String artist = card.optString("subtitle", "");
+        if (album.isEmpty() || artist.isEmpty()) return NO_SONG_VERSION;
+
+        JSONObject results = requestWebRemix(SEARCH_URL, new JSONObject()
+                .put("query", album + " " + artist)
+                .put("params", ALBUMS_FILTER));
+        List<JSONObject> rows = new ArrayList<>();
+        collectRenderers(results, "musicResponsiveListItemRenderer", rows);
+
+        int checked = 0;
+        for (JSONObject row : rows) {
+            String playlistId = albumPlaylistId(row);
+            if (playlistId == null) continue;
+
+            String songId = songsOfAlbum(playlistId).get(videoId);
+            if (songId != null) return songId;
+            if (++checked == ALBUMS_TO_CHECK) break;
+        }
+        return NO_SONG_VERSION;
+    }
+
+    @Nullable
+    private static JSONObject findMusicCard(String videoId) throws Exception {
+        JSONObject response = requestWeb(YOUTUBE_NEXT_URL, new JSONObject().put("videoId", videoId),
+                YOUTUBE_CLIENT_NAME, YOUTUBE_CLIENT_VERSION_MAJOR, YOUTUBE_CLIENT_VERSION);
+        List<JSONObject> cards = new ArrayList<>();
+        collectRenderers(response, "videoAttributeViewModel", cards);
+        for (JSONObject card : cards) {
+            // Cards of people have no album.
+            if (card.has("secondarySubtitle")) return card;
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String albumPlaylistId(JSONObject row) {
+        List<JSONObject> endpoints = new ArrayList<>();
+        collectRenderers(row, "watchPlaylistEndpoint", endpoints);
+        for (JSONObject endpoint : endpoints) {
+            String playlistId = endpoint.optString("playlistId", "");
+            if (playlistId.startsWith(YOUTUBE_MUSIC_ALBUM_PREFIX)) return playlistId;
+        }
+        return null;
+    }
+
+    /**
+     * Also remembers the songs of the other music videos of the album, those need no lookup.
+     *
+     * @return Song of each music video of the album queue.
+     */
+    private static Map<String, String> songsOfAlbum(String playlistId) throws Exception {
+        Map<String, String> songs = albumSongs.get(playlistId);
+        if (songs != null) return songs;
+
+        JSONObject response = requestWebRemix(NEXT_URL, new JSONObject()
+                .put("playlistId", playlistId)
+                .put("isAudioOnly", true));
+        List<JSONObject> tracks = new ArrayList<>();
+        collectRenderers(response, "playlistPanelVideoRenderer", tracks);
+
+        songs = new HashMap<>();
+        for (JSONObject track : tracks) {
+            String videoId = track.optString("videoId", "");
+            JSONObject navigation = track.optJSONObject("navigationEndpoint");
+            JSONObject endpoint = navigation == null ? null : navigation.optJSONObject("watchEndpoint");
+            String songId = endpoint == null
+                    ? null
+                    : PlayAlbumSongsPatch.songVideoIdOfParams(endpoint.optString("params", ""));
+            if (songId == null || !isVideoId(videoId)) continue;
+
+            songs.put(videoId, songId);
+            if (!isDownloaded(videoId)) songVersions.putIfAbsent(videoId, songId);
+        }
+        albumSongs.put(playlistId, songs);
+        return songs;
+    }
+
     /** /next flips between OMV and UGC for the same video, /player has been consistent so far. */
     private static boolean isOfficialMusicVideo(String videoId, String videoType) throws Exception {
         if (VIDEO_TYPE.equals(videoType)) return true;
@@ -634,67 +741,6 @@ public final class AutoSongVersionPatch {
             if (videoId.equals(track.optString("videoId", ""))) return track;
         }
         return null;
-    }
-
-    /**
-     * @return Client version from yesterday, old ones can get refused at any time.
-     */
-    private static String currentWebClientVersion() {
-        SimpleDateFormat format = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        return "1." + format.format(new Date(System.currentTimeMillis() - DAY_MILLISECONDS)) + ".01.00";
-    }
-
-    private static JSONObject requestWebRemix(String url, JSONObject body) throws Exception {
-        String country = Requester.getAppLocale().getCountry();
-        int status = 0;
-        // Fixed version is for devices with a wrong date, those get rejected.
-        for (String version : new String[]{currentWebClientVersion(), WEB_CLIENT_VERSION}) {
-            byte[] payload = body
-                    .put("context", new JSONObject()
-                            .put("client", new JSONObject()
-                                    .put("clientName", "WEB_REMIX")
-                                    .put("clientVersion", version)
-                                    .put("hl", "en")
-                                    .put("gl", country.isEmpty() ? "US" : country)))
-                    .toString()
-                    .getBytes(StandardCharsets.UTF_8);
-
-            HttpURLConnection connection = Requester.openConnection(url);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLISECONDS);
-            connection.setReadTimeout(READ_TIMEOUT_MILLISECONDS);
-            connection.setRequestMethod("POST");
-            connection.setDoOutput(true);
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            try (OutputStream output = connection.getOutputStream()) {
-                output.write(payload);
-            }
-
-            status = connection.getResponseCode();
-            if (status == Requester.HTTP_STATUS_CODE_SUCCESS) {
-                return Requester.parseJSONObjectAndDisconnect(connection);
-            }
-            connection.disconnect();
-            if (status != Requester.HTTP_STATUS_CODE_BAD_REQUEST) break;
-        }
-        throw new IOException("Request failed with status: " + status);
-    }
-
-    private static void collectRenderers(Object node, String name, List<JSONObject> out) {
-        if (node instanceof JSONObject object) {
-            Iterator<String> keys = object.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                Object value = object.opt(key);
-                if (name.equals(key) && value instanceof JSONObject renderer) out.add(renderer);
-                collectRenderers(value, name, out);
-            }
-        } else if (node instanceof JSONArray array) {
-            for (int i = 0; i < array.length(); i++) {
-                collectRenderers(array.opt(i), name, out);
-            }
-        }
     }
 
     private static JSONArray runs(@Nullable JSONObject text) {

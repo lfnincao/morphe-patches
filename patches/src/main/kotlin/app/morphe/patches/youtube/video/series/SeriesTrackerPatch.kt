@@ -8,10 +8,9 @@
 package app.morphe.patches.youtube.video.series
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patches.shared.misc.fix.proto.fixProtoLibraryPatch
 import app.morphe.patches.shared.misc.settings.preference.NonInteractivePreference
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
@@ -19,13 +18,12 @@ import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPrefer
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.layout.player.icons.copyPlayerButtonIcons
 import app.morphe.patches.youtube.layout.playlistautoplay.navigationIntentHook
+import app.morphe.patches.youtube.layout.playlistautoplay.navigationIntentHookPatch
 import app.morphe.patches.youtube.misc.extension.sharedExtensionPatch
 import app.morphe.patches.youtube.misc.navigation.hookNavigationButtonCreated
 import app.morphe.patches.youtube.misc.navigation.navigationBarHookPatch
-import app.morphe.patches.youtube.misc.playercontrols.addTopControl
-import app.morphe.patches.youtube.misc.playercontrols.initializeTopControl
-import app.morphe.patches.youtube.misc.playercontrols.legacyPlayerControlsPatch
-import app.morphe.patches.youtube.misc.playercontrols.legacyPlayerControlsResourcePatch
+import app.morphe.patches.youtube.misc.playercontrols.addPlayerTopButton
+import app.morphe.patches.youtube.misc.playercontrols.playerTopButtonsPatch
 import app.morphe.patches.youtube.misc.playservice.is_21_02_or_greater
 import app.morphe.patches.youtube.misc.playservice.versionCheckPatch
 import app.morphe.patches.youtube.misc.settings.PreferenceScreen
@@ -37,11 +35,8 @@ import app.morphe.patches.youtube.video.information.videoInformationPatch
 import app.morphe.patches.youtube.video.information.videoTimeHook
 import app.morphe.util.ResourceGroup
 import app.morphe.util.copyResources
-import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
-import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import java.util.logging.Logger
 
 internal const val SERIES_TRACKER_EXTENSION_PREFIX = "Lapp/morphe/extension/youtube/series/"
@@ -53,19 +48,9 @@ internal fun MethodReference.signature() =
     name + "(" + parameterTypes.joinToString("") + ")" + returnType
 
 private val seriesTrackerResourcesPatch = patch {
-    dependsOn(legacyPlayerControlsResourcePatch)
-
     execute {
         copyPlayerButtonIcons("seriestracker", "morphe_series_tracker_button", "morphe_series_tracker_button_fill")
         copyResources("seriestracker", ResourceGroup("layout", "morphe_series_tracker_history.xml"))
-    }
-
-    finalize {
-        addTopControl(
-            "seriestracker",
-            "@+id/morphe_series_tracker_button",
-            "@+id/morphe_series_tracker_button"
-        )
     }
 }
 
@@ -82,7 +67,8 @@ val seriesTrackerPatch = patch(
         videoInformationPatch,
         navigationBarHookPatch,
         seriesTrackerResourcesPatch,
-        legacyPlayerControlsPatch,
+        playerTopButtonsPatch,
+        navigationIntentHookPatch,
     )
 
     compatibleWith(COMPATIBILITY_YOUTUBE)
@@ -132,55 +118,29 @@ val seriesTrackerPatch = patch(
         PlayerInitFingerprint.classDef.apply {
             val idGetter = ControllerVideoIdFingerprint.originalMethod
 
-            interfaces.add($$"$${SERIES_TRACKER_EXTENSION_PREFIX}PlaybackBridge$Source;")
-
-            fun addGetter(name: String, returnType: String, target: String, wide: Boolean) {
-                methods.add(
-                    ImmutableMethod(
-                        type,
-                        name,
-                        null,
-                        returnType,
-                        AccessFlags.PUBLIC.value,
-                        null,
-                        null,
-                        MutableMethodImplementation(if (wide) 3 else 2),
-                    ).toMutable().apply {
-                        val suffix = if (wide) "wide" else "object"
-                        addInstructions(
-                            0,
-                            """
-                                $target
-                                move-result-$suffix v0
-                                return-$suffix v0
-                            """
-                        )
-                    }
-                )
-            }
-
-            addGetter(
-                "patch_seriesTrackerVideoId",
-                "Ljava/lang/String;",
-                "invoke-virtual { p0 }, $idGetter",
-                false
-            )
-            addGetter(
+            val source = $$"$${SERIES_TRACKER_EXTENSION_PREFIX}PlaybackBridge$Source;"
+            addPatchInterface(source, "patch_seriesTrackerVideoId", idGetter)
+            addPatchInterface(
+                source,
                 "patch_seriesTrackerPosition",
-                "J",
-                "invoke-virtual { p0 }, $type->patch_getVideoTime()J",
-                true
+                """
+                    invoke-virtual { p0 }, $type->patch_getVideoTime()J
+                    move-result-wide v0
+                    return-wide v0
+                """
             )
         }
 
+        // Other patches can hook the same method, so its instructions are matched again.
         MediaSessionFingerprint.let {
+            it.clearMatch()
             it.method.apply {
                 val index = it.instructionMatches.first().index
                 val register = this.getInstruction<FiveRegisterInstruction>(index).registerC
 
                 addInstruction(
                     index + 1,
-                    "invoke-static/range { v$register .. v$register }, " +
+                    "invoke-static { v$register }, " +
                             "${SERIES_TRACKER_EXTENSION_PREFIX}PlaybackSession;->attach(Landroid/media/session/MediaSession;)V"
                 )
             }
@@ -191,7 +151,7 @@ val seriesTrackerPatch = patch(
         wireNativeHistory(accountContract)
         onCreateHook(EXTENSION_CLASS, "newVideoStarted")
         videoTimeHook(EXTENSION_CLASS, "videoTimeChanged")
-        initializeTopControl(BUTTON)
+        addPlayerTopButton(BUTTON)
         navigationIntentHook(EXTENSION_CLASS, "navigationIntent")
         hookNavigationButtonCreated(EXTENSION_CLASS)
     }

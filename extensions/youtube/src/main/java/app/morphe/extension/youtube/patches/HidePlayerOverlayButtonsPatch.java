@@ -13,7 +13,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -91,16 +90,6 @@ public final class HidePlayerOverlayButtonsPatch {
         }
 
         return original;
-    }
-
-    /**
-     * Injection point.
-     */
-    public static void hideCastButton(MenuItem menuItem) {
-        if (Settings.HIDE_CAST_BUTTON.get()) {
-            menuItem.setVisible(false);
-            menuItem.setEnabled(false);
-        }
     }
 
     /**
@@ -185,21 +174,15 @@ public final class HidePlayerOverlayButtonsPatch {
     /**
      * Injection point.
      */
-    public static ImageView hideFullscreenButton(ImageView imageView) {
+    public static void hideFullscreenButton(ImageView imageView) {
         if (!HIDE_FULLSCREEN_BUTTON_ENABLED) {
-            return imageView;
+            return;
         }
 
-        if (LegacyPlayerControlsPatch.RESTORE_OLD_PLAYER_BUTTONS) {
-            imageView.setVisibility(View.GONE);
-            return null;
-        }
-
-        // Cannot remove the button because the bold overlay player buttons
+        // Cannot remove the button because the overlay player buttons
         // rely on the draw updates to control fade in/out.
         // Move the button offscreen so it's not visible anymore.
         imageView.setY(imageView.getY() - FULLSCREEN_HIDDEN_Y_OFFSET);
-        return imageView;
     }
 
     /**

@@ -364,10 +364,10 @@ public final class PlaylistTagsPatch {
             row.setForeground(context.getDrawable(
                     ThemeUtils.getThemeResourceId(context, android.R.attr.selectableItemBackground)));
 
-            row.addView(PlaylistTagsDialogs.createLineText(context,
-                    str("morphe_music_playlist_tags_menu_item"), 16));
-            row.addView(PlaylistTagsDialogs.createSummaryText(context,
-                    PlaylistTagsDialogs.describeTags(PlaylistTagsStore.getPlaylistTags(playlistId)), 13));
+            row.addView(CustomDialog.toSingleLine(CustomDialog.createText(context,
+                    str("morphe_music_tags"), 16)));
+            row.addView(CustomDialog.toSingleLine(CustomDialog.createSecondaryText(context,
+                    PlaylistTagsDialogs.describeTags(PlaylistTagsStore.getPlaylistTags(playlistId)), 13)));
 
             row.setOnClickListener(v -> {
                 Context dialogContext = getDialogContext(context);
@@ -475,7 +475,7 @@ public final class PlaylistTagsPatch {
         } else if (hiddenCount > 0) {
             button.setText(str("morphe_music_playlist_tags_filter_button_hidden", hiddenCount));
         } else {
-            button.setText(str("morphe_music_playlist_tags_filter_button"));
+            button.setText(str("morphe_music_tags"));
         }
     }
 

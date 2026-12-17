@@ -9,7 +9,6 @@ package app.morphe.extension.youtube.patches.utils.requests;
 
 import android.util.Base64;
 
-import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.json.JSONException;
@@ -68,6 +67,26 @@ public final class ChannelSearchRoutes {
             "browse" +
                     "?prettyPrint=false" +
                     "&fields=microformat.microformatDataRenderer.channelProfileMicroformatDetails.profilePage.description"
+    ).compile();
+
+    /**
+     * The name of a channel, in the language of the request if the channel added a translation.
+     */
+    public static final Route.CompiledRoute GET_CHANNEL_NAME = new Route(
+            Route.Method.POST,
+            "browse" +
+                    "?prettyPrint=false" +
+                    "&fields=metadata.channelMetadataRenderer.title"
+    ).compile();
+
+    /**
+     * The channel id of a channel url, such as "<a href="https://www.youtube.com/@handle">...</a>".
+     */
+    public static final Route.CompiledRoute RESOLVE_CHANNEL_URL = new Route(
+            Route.Method.POST,
+            "navigation/resolve_url" +
+                    "?prettyPrint=false" +
+                    "&fields=endpoint.browseEndpoint.browseId"
     ).compile();
 
     /**
@@ -212,6 +231,19 @@ public final class ChannelSearchRoutes {
         return new byte[0];
     }
 
+    public static byte[] createUrlBody(String url, Locale locale) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("context", createContext(locale));
+            body.put("url", url);
+
+            return body.toString().getBytes(StandardCharsets.UTF_8);
+        } catch (JSONException ex) {
+            Logger.printException(() -> "createUrlBody failed", ex);
+        }
+        return new byte[0];
+    }
+
     /**
      * The uploads playlist of a channel is its id with the "UC" prefix replaced,
      * and is browsed like a channel.
@@ -321,7 +353,6 @@ public final class ChannelSearchRoutes {
      * {2: "search", 5: query, 23: 0, 50: "", 110: {1: {11: {}}}}.
      * The web shape of these params is a different one, which this backend ignores.
      */
-    @NonNull
     private static String createSearchTabParams(String query) {
         byte[] queryBytes = query.getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream params = new ByteArrayOutputStream();

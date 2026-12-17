@@ -20,6 +20,8 @@ import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resourceLiteral
 import app.morphe.patcher.string
 import app.morphe.patches.youtube.video.information.ChannelInformationFingerprint
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -32,7 +34,7 @@ internal object YouTubeOfflineVideoEndpointFingerprint : Fingerprint(
         "Ljava/util/Map;",
         "L",
         "Ljava/lang/String", // Video ID
-        "L",
+        "L", // Action
     ),
     filters = listOf(
         anyInstruction(
@@ -75,7 +77,11 @@ internal object PlaybackStartDescriptorIdsFingerprint : Fingerprint(
             parameters = listOf(),
             location = MatchAfterImmediately()
         ),
-        string("PlaybackStartDescriptor:", comparison = StringComparisonType.STARTS_WITH)
+        // 21.49+ adds the embedded player mode at the end.
+        string(
+            "PlaybackStartDescriptor:\n  VideoId:%s\n  PlaylistId:%s\n  Index:%d\n  VideoIds:%s",
+            StringComparisonType.STARTS_WITH
+        )
     )
 )
 
@@ -85,12 +91,16 @@ internal object PlaybackStartDescriptorIdsFingerprint : Fingerprint(
  * Runnable of the worker that loads the saved player response of a saved video
  * and returns it to the callback.
  */
-internal fun offlinePlaybackWorkerRunnableFingerprint(descriptorType: String) = Fingerprint(
+internal object OfflinePlaybackWorkerRunnableFingerprint : Fingerprint(
     name = "run",
     returnType = "V",
     parameters = listOf(),
     filters = listOf(
-        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = "this", type = descriptorType),
+        fieldAccess(
+            opcode = Opcode.IGET_OBJECT,
+            definingClass = "this",
+            type = { PlaybackStartDescriptorIdsFingerprint.originalClassDef.type }
+        ),
         // Returns the Downloads entry of a video ID from the store of the current account.
         methodCall(parameters = listOf("Ljava/lang/String;"), returnType = "L"),
         // Callback with the player response, after which the method returns.
@@ -108,7 +118,7 @@ internal fun offlinePlaybackWorkerRunnableFingerprint(descriptorType: String) = 
  * 21.46+
  *
  * Reads the worker of its Runnable.
- * Must be matched against the method of [offlinePlaybackWorkerRunnableFingerprint].
+ * Must be matched against the method of [OfflinePlaybackWorkerRunnableFingerprint].
  */
 internal fun offlinePlaybackRunnableWorkerFingerprint(workerType: String) = Fingerprint(
     filters = listOf(
@@ -121,10 +131,10 @@ internal fun offlinePlaybackRunnableWorkerFingerprint(workerType: String) = Fing
  *
  * Loads the saved player response of a saved video and returns it to the callback.
  */
-internal fun offlinePlaybackWorkerLegacyFingerprint(descriptorType: String) = Fingerprint(
+internal object OfflinePlaybackWorkerLegacyFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
-    parameters = listOf(descriptorType, "L"),
+    parameters = { listOf(PlaybackStartDescriptorIdsFingerprint.originalClassDef.type, "L") },
     filters = listOf(
         // Callback with the player response, after which the method returns.
         methodCall(
@@ -232,11 +242,16 @@ internal fun localDirectorLoadPlayerFingerprint(loadTargetType: String, playerRe
 
 /**
  * Matched against the method that loads the player response,
- * for the start time setter and the call that starts playback.
+ * for the first write of the start time and the call that starts playback.
  */
 internal fun localDirectorStartPlaybackFingerprint(playerType: String) = Fingerprint(
     filters = listOf(
-        methodCall(opcode = Opcode.INVOKE_STATIC, parameters = listOf(playerType, "J"), returnType = "V"),
+        anyInstruction(
+            // Start time setter.
+            methodCall(opcode = Opcode.INVOKE_STATIC, parameters = listOf(playerType, "J"), returnType = "V"),
+            // The setter inlined, such as in 21.49.
+            fieldAccess(opcode = Opcode.IPUT_WIDE, type = "J")
+        ),
         methodCall(definingClass = "this", parameters = listOf("Z", "I", playerType), returnType = "V")
     )
 )
@@ -321,19 +336,46 @@ internal object OfflineUpsellResponseFingerprint : Fingerprint(
 )
 
 /**
- * Fetches the player response a video is saved with, and puts it into the cache.
+ * Reads the player response a video is saved with from the cache, or fetches it and puts it into the cache.
+ * 21.47+ can also share a fetch that is in progress, and then caches a compressed copy.
  */
 internal object OfflinePlayerResponseFingerprint : Fingerprint(
+    classFingerprint = FetchContentLengthFingerprint,
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "L",
     parameters = listOf("L"),
     filters = listOf(
-        string("Some error occurred when reading from the cache player response"),
+        // Cache read.
+        methodCall(
+            parameters = listOf("Ljava/lang/Object;"),
+            returnType = "Lcom/google/common/util/concurrent/ListenableFuture;"
+        ),
+        // Cache write.
         methodCall(
             parameters = listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
             returnType = "Lcom/google/common/util/concurrent/ListenableFuture;"
+        ),
+        // Callback of the cache write.
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            parameters = listOf(
+                "Lcom/google/common/util/concurrent/ListenableFuture;",
+                "Ljava/util/concurrent/Executor;",
+                "L"
+            ),
+            returnType = "V",
+            location = MatchAfterWithin(8)
         )
     )
+)
+
+/**
+ * Fetches the player response. 21.47+ has two calls.
+ * Must be used with the method of [OfflinePlayerResponseFingerprint].
+ */
+internal fun offlinePlayerResponseFetchCall(playerResponseModel: String) = methodCall(
+    parameters = listOf("L"),
+    returnType = playerResponseModel
 )
 
 /**
@@ -385,34 +427,38 @@ internal object OfflineSettingCategoryConstructorFingerprint : Fingerprint(
     )
 )
 
-internal object OfflineSettingsFingerprint : Fingerprint(
+/**
+ * Shows the bottom sheet of a ShowActionSheetCommand. If bit 512 of the command is set,
+ * the field read after it tells the sheet to skip the collapsed state and open fully expanded.
+ */
+internal object ShowActionSheetCommandFingerprint : Fingerprint(
+    returnType = "V",
     filters = listOf(
-        string("[Offline] Failed to set hasTransfersForOffline.")
+        string("ShowActionSheetCommand needs to provided."),
+        literal(512, opcodes = listOf(Opcode.AND_INT_LIT16)),
+        fieldAccess(opcode = Opcode.IGET_BOOLEAN)
     )
 )
 
 /**
- * The offline settings keep only the download qualities up to the height of the screen,
- * which the picker of the download quality and the download quality setting show.
+ * Creates the ShowActionSheetCommand of the quality picker of a download.
  */
-internal object OfflineSettingsConstructorFingerprint : Fingerprint(
-    classFingerprint = OfflineSettingsFingerprint,
-    name = "<init>",
-    parameters = listOf(
-        "Landroid/content/SharedPreferences;",
-        "L",
-        "I", // Height of the highest download quality.
-        "L",
-        "L"
+internal object DownloadQualityPickerCommandFingerprint : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    filters = listOf(
+        resourceLiteral(ResourceType.RAW, "download_options_picker_footer_element_android"),
+        // Sets the bit of the footer of the command.
+        fieldAccess(opcode = Opcode.IPUT, type = "I")
     )
 )
 
 /**
- * Creates the offline setting category from the setting category of the server.
+ * Creates the offline setting category of [OfflineSettingCategoryToStringFingerprint]
+ * from the setting category of the server.
  */
-internal fun offlineSettingCategoryFromProtoFingerprint(offlineSettingCategoryType: String) = Fingerprint(
+internal object OfflineSettingCategoryFromProtoFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-    returnType = offlineSettingCategoryType,
+    returnType = { OfflineSettingCategoryToStringFingerprint.originalClassDef.type },
     parameters = listOf("L")
 )
 
@@ -484,4 +530,63 @@ internal object NoOpInteractionLoggerFingerprint : Fingerprint(
     name = "getNoOpInteractionLogger",
     returnType = "Ljava/lang/Object;",
     parameters = listOf()
+)
+
+/**
+ * Fetches the content length of a stream, if the server did not give it.
+ */
+internal object FetchContentLengthFingerprint : Fingerprint(
+    returnType = "L",
+    filters = listOf(
+        string("fetchContentLengthIfNecessary failed")
+    )
+)
+
+/**
+ * Picks the stream of a download quality, either the video stream or the audio stream.
+ * Used by the quality picker and when the download starts.
+ */
+internal object DownloadStreamSelectorFingerprint : Fingerprint(
+    classFingerprint = FetchContentLengthFingerprint,
+    returnType = "L",
+    parameters = listOf(
+        "I", // Height of the quality.
+        "I", // Max height.
+        "I", // Audio quality.
+        "L", // Streaming data.
+        "Z", // Audio stream.
+        "L"  // Player config.
+    )
+)
+
+/**
+ * Picks the video and audio streams when a download starts, and pairs them.
+ */
+internal object DownloadTransferStreamsFingerprint : Fingerprint(
+    returnType = "L",
+    parameters = listOf(
+        "I", // Height of the quality.
+        "I", // Audio quality.
+        "Ljava/lang/String;", // Audio track.
+        "Ljava/lang/String;", // Video ID.
+        "L", // Streaming data.
+        "L", // Player config.
+        "L",
+        "Z"
+    ),
+    filters = listOf(
+        // Picks the streams.
+        methodCall(
+            opcode = Opcode.INVOKE_INTERFACE,
+            parameters = listOf("L", "L", "L")
+        ),
+        // Pairs the video stream with the audio stream.
+        methodCall(
+            opcode = Opcode.INVOKE_DIRECT,
+            name = "<init>",
+            parameters = listOf("L", "L"),
+            location = MatchAfterWithin(30)
+        ),
+        string("Stream pair could not be found.")
+    )
 )
