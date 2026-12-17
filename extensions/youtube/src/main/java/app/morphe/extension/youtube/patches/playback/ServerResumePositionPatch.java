@@ -22,8 +22,8 @@ import app.morphe.extension.youtube.settings.Settings;
  * {@link RememberPlaybackPositionPatch} position was saved before the video started.
  * <p>
  * Sources, in order: the resume point of the player response, the position entity of the video on
- * its playlist page ({@link ServerPlaylistProgress}), the start time of the video on the playlist page,
- * and the watched fraction of the playlist page or of a thumbnail ({@link ServerWatchProgress}).
+ * its playlist page ({@link ServerPlaylistProgress}), and a playlist start time backed by a resume
+ * overlay. Thumbnail percentages are not playback positions.
  * <p>
  * Paths, in order:
  * <ol>
@@ -39,8 +39,6 @@ public final class ServerResumePositionPatch {
     private static final long END_PADDING_MS = 10_000L;
     private static final long RESTORE_POLL_DELAY_MS = 500L;
     private static final long ALREADY_RESTORED_TOLERANCE_MS = 2_000L;
-    /** A thumbnail this full is a finished video. */
-    private static final float MAX_WATCHED_FRACTION = 0.95f;
     /**
      * How long after the start of a video the server position is still applied. Measured in wall
      * time, not playback time, because a SponsorBlock skip at the start moves the playback time
@@ -284,7 +282,7 @@ public final class ServerResumePositionPatch {
                 return;
             }
 
-            // The video id, the player response, the playlist page and the list thumbnails of this
+            // The video id, the player response and the playlist page of this
             // video arrive after this call, so everything is checked while polling in checkRestore.
             clearPending();
             restorePending = true;
@@ -366,14 +364,12 @@ public final class ServerResumePositionPatch {
                 // 1. Resume point of the player response (playerConfig.playbackStartConfig.startPosition).
                 // 2. Position entity of the video on the playlist page (exact).
                 // 3. Start time of the video on the playlist page.
-                // 4. Watched fraction of the playlist page, or of a thumbnail in a list (feed, panel).
                 final Long injected = getInjectedPosition(videoId);
                 final Long serverPosition = getServerPosition(videoId);
                 final ServerPlaylistProgress.Result playlist = ServerPlaylistProgress.get(videoId);
                 // Cached before this fetch, from the page fetched for an earlier video of the playlist.
                 final ServerPlaylistProgress.CachedRow cached = playlist != null && playlist.done
                         ? null : ServerPlaylistProgress.getCached(videoId, VideoInformation.getPlaylistId());
-                final Float thumbnailFraction = ServerWatchProgress.getWatchedFraction(videoId);
                 final boolean playlistDone = playlist == null || playlist.done;
 
                 long target = -1;
@@ -394,20 +390,6 @@ public final class ServerResumePositionPatch {
                 } else if (playlist != null && playlist.startTimeMs != null) {
                     target = playlist.startTimeMs;
                     source = "playlist page start time (fallback seek)";
-                } else if (playlistDone) {
-                    Float fraction = null;
-                    String fractionSource = null;
-                    if (playlist != null && playlist.percent > 0 && playlist.percent <= 100) {
-                        fraction = playlist.percent / 100f;
-                        fractionSource = "playlist page percent " + playlist.percent;
-                    } else if (thumbnailFraction != null) {
-                        fraction = thumbnailFraction;
-                        fractionSource = "thumbnail progress " + thumbnailFraction;
-                    }
-                    if (fraction != null && fraction < MAX_WATCHED_FRACTION) {
-                        target = (long) (fraction * videoLength);
-                        source = fractionSource;
-                    }
                 }
 
                 if (source == null) {
@@ -418,9 +400,7 @@ public final class ServerResumePositionPatch {
                     }
                     Logger.printDebug(() -> "Server resume: no server position for " + videoId
                             + " (player response: none, playlist page: "
-                            + (playlist == null ? "not requested" : playlist.status)
-                            + ", thumbnail: " + (thumbnailFraction == null ? "none" : thumbnailFraction
-                            + (thumbnailFraction >= MAX_WATCHED_FRACTION ? " counts as finished" : "")) + ")");
+                            + (playlist == null ? "not requested" : playlist.status) + ")");
                     finishWithoutRestore();
                     return;
                 }
@@ -533,7 +513,6 @@ public final class ServerResumePositionPatch {
                 synchronized (serverPositions) {
                     serverPositions.remove(videoId);
                 }
-                ServerWatchProgress.forget(videoId);
                 finishWithoutRestore();
                 return;
             }
