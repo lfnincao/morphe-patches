@@ -33,9 +33,13 @@ val playbackSpeedPatch = bytecodePatch(
             method.replaceInstruction(enableInstr.index, "const/4 v$enableReg, 0x1")
         }
 
-        // The menu intersects its choices with the native audio probe results.
-        // Offer the same list to both; keep the real capability check and content filters.
-        listOf(playbackSpeedChoicesFingerprint, playbackSpeedProbeCandidatesFingerprint).forEach { fingerprint ->
+        // The menu intersects its choices with the active engine's audio capabilities.
+        // Give both engines the menu's candidates without bypassing their capability checks.
+        listOf(
+            playbackSpeedChoicesFingerprint,
+            playbackSpeedProbeCandidatesFingerprint,
+            playbackSpeedAudioRendererCandidatesFingerprint,
+        ).forEach { fingerprint ->
             with(fingerprint) {
                 val result = instructionMatches[1]
                 val listRegister = result.getInstruction<OneRegisterInstruction>().registerA
