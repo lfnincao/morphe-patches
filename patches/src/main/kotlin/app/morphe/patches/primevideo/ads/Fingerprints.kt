@@ -22,12 +22,23 @@ object DoTriggerFingerprint : Fingerprint(
     definingClass = "Lcom/amazon/avod/fsm/StateBase;"
 )
 
-// The owning class has changed for these methods in v3.0.443. Just look for method names in non-abstract class.
-object OnSeekPastUnwatchedAdFingerprint : Fingerprint(
-    name = "onSeekPastUnwatchedAd",
-    custom = {_, classDef -> !AccessFlags.ABSTRACT.isSet(classDef.accessFlags) }
+
+// On 3.0.470.1047 both chrome implementations provide the same seek overlays.
+private val seekbarListenerTypes = setOf(
+    "Lcom/amazon/video/sdk/stores/overlays/playerchrome/features/titlemetadata/TitleInfoPlaybackFeature\$TitleInfoSeekbarListener;",
+    "Lcom/amazon/video/xp/features/impl/XPTitleInfoFeature\$TitleInfoSeekbarListener;",
 )
-object OnSeekBehindUnwatchedAdFingerprint : Fingerprint(
+
+internal object OnSeekPastUnwatchedAdFingerprint : Fingerprint(
+    name = "onSeekPastUnwatchedAd",
+    parameters = emptyList(),
+    returnType = "V",
+    custom = { _, classDef -> classDef.type in seekbarListenerTypes },
+)
+
+internal object OnSeekBehindUnwatchedAdFingerprint : Fingerprint(
     name = "onSeekBehindUnwatchedAd",
-    custom = {_, classDef -> !AccessFlags.ABSTRACT.isSet(classDef.accessFlags) }
+    parameters = emptyList(),
+    returnType = "V",
+    custom = { _, classDef -> classDef.type in seekbarListenerTypes },
 )

@@ -1,7 +1,9 @@
 # Prime Video patches
 
-The original Prime Video speed control, ad-skipping, and shared-permission patches were written by Hoo-dles and adapted for this fork from [Hoo-dles' Morphe patches](https://codeberg.org/hoodles/morphe-patches). The import uses [public mirror commit `164e12c`](https://github.com/Luen/hoodles-morphe-patches/tree/164e12c87bab01aa22aff9c2023b1fe7f35bd51c). The original GPLv3 copyright notices are retained.
+The Prime Video speed control, ad-skipping and shared-permission patches were originally written by Hoo-dles. This revision is based on the supplied [Hoo-dles Codeberg snapshot at `a30d071`](https://codeberg.org/hoodles/morphe-patches/commit/a30d071c813f2b5dd719861804f13752630e2c9d) (bundle version 1.47.1). The original GPLv3 copyright notices are retained.
 
-The target is the Android phone/tablet app `com.amazon.avod.thirdpartyclient`, version `3.0.452.1047`. This does not target the separate Android TV package. Enable **Rename shared permissions** only if another Amazon app causes an installation conflict; renaming can affect shared Amazon-app functionality.
+The target is the Android phone/tablet app `com.amazon.avod.thirdpartyclient`, version `3.0.470.1047` (version code `470001047`, Android 9+). The separate Android TV app is not supported. **Rename shared permissions** stays opt-in in this fork because it can affect shared features across Amazon apps. It addresses duplicate permission declarations, not an APK signing-key mismatch.
 
-In the player's playback-speed menu, swipe the speed row for the additional values. The normal-speed and 0.75× options remain, and the faster choices advance by 0.05× to 2.00×. This uses the native speed selector rather than adding a separate slider overlay.
+In the player's playback-speed menu, swipe the speed row for the additional values. The normal-speed and 0.75× options remain, and faster choices advance in 0.05× steps to 2.00×. This uses the native speed selector rather than a separate slider overlay.
+
+To update an already-patched install without losing its data, use the same Morphe signing key and do not install an older version than the one on the device. A patched APK cannot update an Amazon-signed stock install in place.

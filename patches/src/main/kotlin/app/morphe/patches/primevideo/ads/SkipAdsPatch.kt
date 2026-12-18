@@ -59,7 +59,7 @@ val skipAdsPatch = bytecodePatch(
         }
 
         // Return early from these callbacks to prevent unwanted overlays from ad breaks.
-        OnSeekBehindUnwatchedAdFingerprint.method.returnEarly()
-        OnSeekPastUnwatchedAdFingerprint.method.returnEarly()
+        OnSeekBehindUnwatchedAdFingerprint.matchAll(2..2).forEach { it.method.returnEarly() }
+        OnSeekPastUnwatchedAdFingerprint.matchAll(2..2).forEach { it.method.returnEarly() }
     }
 }
