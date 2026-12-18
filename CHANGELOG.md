@@ -1,3 +1,11 @@
+## [2.10.1](https://github.com/lfnincao/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* **primevideo:** apply Hoo-dles seek hooks to both 470 listeners ([8431b7a](https://github.com/lfnincao/morphe-patches/commit/8431b7ab425704c7ffdaab9b23fe1c7bc8d32941))
+* **primevideo:** match the 470 playback speed initializer ([5f0f429](https://github.com/lfnincao/morphe-patches/commit/5f0f429f69c37cdbd82da14fa99d4e8bd4f4d493))
+* **primevideo:** use Hoo-dles Codeberg source for 3.0.470.1047 ([b0b445e](https://github.com/lfnincao/morphe-patches/commit/b0b445e5ab22d370a4212bd21fdf90f651cac14e))
+
 ## [2.10.0](https://github.com/lfnincao/morphe-patches/compare/v2.9.0...v2.10.0) (2026-12-17)
 
 ### ✨ New Features

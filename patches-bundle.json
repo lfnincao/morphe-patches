@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-17T20:49:54",
-  "description": "## [2.10.0](https://github.com/lfnincao/morphe-patches/compare/v2.9.0...v2.10.0) (2026-12-17)\n\n### ✨ New Features\n\n* **primevideo:** port Hoo-dles patches and extend playback speeds ([52c77f4](https://github.com/lfnincao/morphe-patches/commit/52c77f420dcaec51257cc7320e98cc9af6c5d67a))\n\n### 🐛 Bug Fixes\n\n* **primevideo:** declare the target APK's Android 9 minimum ([47a8ede](https://github.com/lfnincao/morphe-patches/commit/47a8edeac56b26c969d61c08481d4a04ac252206))",
-  "download_url": "https://github.com/lfnincao/morphe-patches/releases/download/v2.10.0/patches-2.10.0.mpp",
+  "created_at": "2026-12-18T07:22:22",
+  "description": "## [2.10.1](https://github.com/lfnincao/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-18)\n\n### 🐛 Bug Fixes\n\n* **primevideo:** apply Hoo-dles seek hooks to both 470 listeners ([8431b7a](https://github.com/lfnincao/morphe-patches/commit/8431b7ab425704c7ffdaab9b23fe1c7bc8d32941))\n* **primevideo:** match the 470 playback speed initializer ([5f0f429](https://github.com/lfnincao/morphe-patches/commit/5f0f429f69c37cdbd82da14fa99d4e8bd4f4d493))\n* **primevideo:** use Hoo-dles Codeberg source for 3.0.470.1047 ([b0b445e](https://github.com/lfnincao/morphe-patches/commit/b0b445e5ab22d370a4212bd21fdf90f651cac14e))",
+  "download_url": "https://github.com/lfnincao/morphe-patches/releases/download/v2.10.1/patches-2.10.1.mpp",
   "signature_download_url": "",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "public_key": "PPMsWvMqp78cL8h+2UgBGQwsJkuAL/sLWsNr2b5kqmE="
 }
