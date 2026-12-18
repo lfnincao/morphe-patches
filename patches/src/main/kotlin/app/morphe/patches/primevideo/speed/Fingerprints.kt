@@ -26,7 +26,11 @@ object IsPlaybackSpeedFeatureEnabledFingerprint : Fingerprint(
     name = "isPlaybackSpeedFeatureEnabled"
 )
 
-private fun speedListInitializer(owner: String, field: String) = Fingerprint(
+private fun speedListInitializer(
+    owner: String,
+    field: String,
+    listFactory: String = "Lkotlin/collections/CollectionsKt;->listOf([Ljava/lang/Object;)Ljava/util/List;",
+) = Fingerprint(
     definingClass = owner,
     name = "<clinit>",
     parameters = emptyList(),
@@ -34,7 +38,7 @@ private fun speedListInitializer(owner: String, field: String) = Fingerprint(
     filters = listOf(
         methodCall(
             opcode = Opcode.INVOKE_STATIC,
-            smali = "Lkotlin/collections/CollectionsKt;->listOf([Ljava/lang/Object;)Ljava/util/List;",
+            smali = listFactory,
         ),
         opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
         fieldAccess(
@@ -53,6 +57,13 @@ internal val playbackSpeedChoicesFingerprint = speedListInitializer(
 internal val playbackSpeedProbeCandidatesFingerprint = speedListInitializer(
     "Lcom/amazon/avod/mpb/api/core/PlaybackSpeedProber;",
     "CANDIDATE_SPEEDS",
+)
+
+// The legacy playback engine emits speed support from AudioRenderer, not PlaybackSpeedProber.
+internal val playbackSpeedAudioRendererCandidatesFingerprint = speedListInitializer(
+    "Lcom/amazon/avod/media/playback/render/AudioRenderer;",
+    "ALL_POSSIBLE_SPEEDS",
+    listFactory = "Ljava/util/Arrays;->asList([Ljava/lang/Object;)Ljava/util/List;",
 )
 
 internal object PlaybackSpeedLabelFingerprint : Fingerprint(
