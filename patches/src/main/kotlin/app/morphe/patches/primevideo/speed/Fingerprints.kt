@@ -7,6 +7,8 @@ package app.morphe.patches.primevideo.speed
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation
+import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
 import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
@@ -24,19 +26,33 @@ object IsPlaybackSpeedFeatureEnabledFingerprint : Fingerprint(
     name = "isPlaybackSpeedFeatureEnabled"
 )
 
-// 3.0.470.1047 initializes SELECTABLE_SPEEDS once in the class initializer.
-internal object PlaybackSpeedChoicesFingerprint : Fingerprint(
-    definingClass = "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/playbackspeed/model/PlaybackSpeedModel;",
+private fun speedListInitializer(owner: String, field: String) = Fingerprint(
+    definingClass = owner,
     name = "<clinit>",
     parameters = emptyList(),
     returnType = "V",
     filters = listOf(
-        app.morphe.patcher.methodCall(
+        methodCall(
             opcode = Opcode.INVOKE_STATIC,
             smali = "Lkotlin/collections/CollectionsKt;->listOf([Ljava/lang/Object;)Ljava/util/List;",
         ),
         opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
+        fieldAccess(
+            opcode = Opcode.SPUT_OBJECT,
+            smali = "${owner}->${field}:Ljava/util/List;",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
     ),
+)
+
+internal val playbackSpeedChoicesFingerprint = speedListInitializer(
+    "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/playbackspeed/model/PlaybackSpeedModel;",
+    "SELECTABLE_SPEEDS",
+)
+
+internal val playbackSpeedProbeCandidatesFingerprint = speedListInitializer(
+    "Lcom/amazon/avod/mpb/api/core/PlaybackSpeedProber;",
+    "CANDIDATE_SPEEDS",
 )
 
 internal object PlaybackSpeedLabelFingerprint : Fingerprint(
