@@ -1,3 +1,9 @@
+## [2.10.3](https://github.com/lfnincao/morphe-patches/compare/v2.10.2...v2.10.3) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* **primevideo:** probe fine speed steps with the legacy audio renderer ([af5818e](https://github.com/lfnincao/morphe-patches/commit/af5818e2a79ff82507a2a10e5e0ca0ac42cfcdae))
+
 ## [2.10.2](https://github.com/lfnincao/morphe-patches/compare/v2.10.1...v2.10.2) (2026-12-18)
 
 ### 🐛 Bug Fixes
