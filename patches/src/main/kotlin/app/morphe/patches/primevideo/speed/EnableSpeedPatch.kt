@@ -33,16 +33,20 @@ val playbackSpeedPatch = bytecodePatch(
             method.replaceInstruction(enableInstr.index, "const/4 v$enableReg, 0x1")
         }
 
-        PlaybackSpeedChoicesFingerprint.apply {
-            val result = instructionMatches.last()
-            val listRegister = result.getInstruction<OneRegisterInstruction>().registerA
-            method.addInstructions(
-                result.index + 1,
-                """
-                    invoke-static {}, $SPEED_OPTIONS->choices()Ljava/util/List;
-                    move-result-object v$listRegister
-                """,
-            )
+        // The menu intersects its choices with the native audio probe results.
+        // Offer the same list to both; keep the real capability check and content filters.
+        listOf(playbackSpeedChoicesFingerprint, playbackSpeedProbeCandidatesFingerprint).forEach { fingerprint ->
+            with(fingerprint) {
+                val result = instructionMatches[1]
+                val listRegister = result.getInstruction<OneRegisterInstruction>().registerA
+                method.addInstructions(
+                    result.index + 1,
+                    """
+                        invoke-static {}, $SPEED_OPTIONS->choices()Ljava/util/List;
+                        move-result-object v$listRegister
+                    """,
+                )
+            }
         }
 
         PlaybackSpeedLabelFingerprint.apply {
