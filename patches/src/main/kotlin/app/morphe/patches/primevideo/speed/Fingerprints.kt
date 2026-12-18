@@ -24,10 +24,11 @@ object IsPlaybackSpeedFeatureEnabledFingerprint : Fingerprint(
     name = "isPlaybackSpeedFeatureEnabled"
 )
 
+// 3.0.470.1047 initializes SELECTABLE_SPEEDS once in the class initializer.
 internal object PlaybackSpeedChoicesFingerprint : Fingerprint(
     definingClass = "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/playbackspeed/model/PlaybackSpeedModel;",
-    name = "<init>",
-    parameters = listOf("F", "I"),
+    name = "<clinit>",
+    parameters = emptyList(),
     returnType = "V",
     filters = listOf(
         app.morphe.patcher.methodCall(
