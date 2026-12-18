@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-18T07:22:22",
-  "description": "## [2.10.1](https://github.com/lfnincao/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-18)\n\n### 🐛 Bug Fixes\n\n* **primevideo:** apply Hoo-dles seek hooks to both 470 listeners ([8431b7a](https://github.com/lfnincao/morphe-patches/commit/8431b7ab425704c7ffdaab9b23fe1c7bc8d32941))\n* **primevideo:** match the 470 playback speed initializer ([5f0f429](https://github.com/lfnincao/morphe-patches/commit/5f0f429f69c37cdbd82da14fa99d4e8bd4f4d493))\n* **primevideo:** use Hoo-dles Codeberg source for 3.0.470.1047 ([b0b445e](https://github.com/lfnincao/morphe-patches/commit/b0b445e5ab22d370a4212bd21fdf90f651cac14e))",
-  "download_url": "https://github.com/lfnincao/morphe-patches/releases/download/v2.10.1/patches-2.10.1.mpp",
+  "created_at": "2026-12-18T09:33:00",
+  "description": "## [2.10.2](https://github.com/lfnincao/morphe-patches/compare/v2.10.1...v2.10.2) (2026-12-18)\n\n### 🐛 Bug Fixes\n\n* **primevideo:** probe the added playback rates before filtering the menu ([499cfc3](https://github.com/lfnincao/morphe-patches/commit/499cfc3c5c38577b4a2f00deec92e40e24f26d61))",
+  "download_url": "https://github.com/lfnincao/morphe-patches/releases/download/v2.10.2/patches-2.10.2.mpp",
   "signature_download_url": "",
-  "version": "2.10.1",
+  "version": "2.10.2",
   "public_key": "PPMsWvMqp78cL8h+2UgBGQwsJkuAL/sLWsNr2b5kqmE="
 }

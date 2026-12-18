@@ -1,3 +1,9 @@
+## [2.10.2](https://github.com/lfnincao/morphe-patches/compare/v2.10.1...v2.10.2) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* **primevideo:** probe the added playback rates before filtering the menu ([499cfc3](https://github.com/lfnincao/morphe-patches/commit/499cfc3c5c38577b4a2f00deec92e40e24f26d61))
+
 ## [2.10.1](https://github.com/lfnincao/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-18)
 
 ### 🐛 Bug Fixes
