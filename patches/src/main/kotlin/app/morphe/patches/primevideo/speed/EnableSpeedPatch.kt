@@ -11,8 +11,10 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patches.primevideo.misc.extension.sharedExtensionPatch
 import app.morphe.patcher.util.returnEarly
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import app.morphe.patches.primevideo.shared.Constants
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
 private const val SPEED_OPTIONS = "Lapp/morphe/extension/primevideo/speed/PlaybackSpeeds;"
 
@@ -67,6 +69,33 @@ val playbackSpeedPatch = bytecodePatch(
                 """
                     move/from16 v$resourceId, p0
                     invoke-static {v$resourceId, v$label}, $SPEED_OPTIONS->label(FLjava/lang/String;)Ljava/lang/String;
+                    move-result-object v$label
+                """,
+            )
+        }
+
+        PlaybackSpeedTopBarLabelFingerprint.apply {
+            val speed = instructionMatches.first().getInstruction<TwoRegisterInstruction>()
+            val speedState = speed.registerB
+            val resource = instructionMatches[2].getInstruction<OneRegisterInstruction>().registerA
+            val composer = instructionMatches[3].getInstruction<FiveRegisterInstruction>().registerC
+            val result = instructionMatches[4]
+            val label = result.getInstruction<OneRegisterInstruction>().registerA
+            val scratch = instructionMatches.last().getInstruction<OneRegisterInstruction>().registerA
+            if (scratch in listOf(speedState, label, composer) ||
+                speedState in listOf(speed.registerA, resource, label) ||
+                scratch > 15 || label > 15 || speedState > 15
+            ) {
+                throw PatchException("Unsupported Prime Video top-bar speed label registers")
+            }
+            // Stock string resources fall back to 1× for a custom speed. Format the
+            // rate from the player's SpeedState before it becomes the button's label
+            // and accessibility description. The following SGET overwrites scratch.
+            method.addInstructions(
+                result.index + 1,
+                """
+                    iget v$scratch, v$speedState, $TOP_BAR_SPEED_VALUE
+                    invoke-static {v$scratch, v$label}, $SPEED_OPTIONS->label(FLjava/lang/String;)Ljava/lang/String;
                     move-result-object v$label
                 """,
             )

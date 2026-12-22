@@ -90,3 +90,43 @@ internal object PlaybackSpeedLabelFingerprint : Fingerprint(
         opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
     ),
 )
+
+internal const val TOP_BAR_SPEED_VALUE =
+    "Lcom/amazon/video/sdk/chrome/playbackfeature/v2/context/controllers/topbar/models/SpeedState;->speedValue:F"
+
+internal object PlaybackSpeedTopBarLabelFingerprint : Fingerprint(
+    definingClass = "Lcom/amazon/video/sdk/chrome/mobile/overlays/playerchrome/panels/toppanel/topbar/TopBarKt;",
+    name = "TopBarIconButtonGroup",
+    returnType = "V",
+    filters = listOf(
+        fieldAccess(
+            opcode = Opcode.IGET,
+            smali = TOP_BAR_SPEED_VALUE,
+        ),
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            smali = "Lcom/amazon/video/sdk/chrome/mobile/overlays/playbackspeed/SpeedLabelUtilsKt;->speedLabelResId(F)I",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+        opcode(Opcode.MOVE_RESULT, InstructionLocation.MatchAfterImmediately()),
+        methodCall(
+            opcode = Opcode.INVOKE_STATIC,
+            name = "stringResource",
+            parameters = listOf("Landroidx/compose/runtime/Composer;", "I"),
+            returnType = "Ljava/lang/String;",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+        opcode(Opcode.MOVE_RESULT_OBJECT, InstructionLocation.MatchAfterImmediately()),
+        opcode(Opcode.NEW_INSTANCE, InstructionLocation.MatchAfterImmediately()),
+        methodCall(
+            opcode = Opcode.INVOKE_DIRECT,
+            smali = "Ljava/lang/StringBuilder;-><init>()V",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+        fieldAccess(
+            opcode = Opcode.SGET,
+            smali = "Lcom/amazon/video/player/ui/chrome/mobile/R\$string;->AV_MOBILE_ANDROID_PLAYER_SPEED:I",
+            location = InstructionLocation.MatchAfterImmediately(),
+        ),
+    ),
+)
