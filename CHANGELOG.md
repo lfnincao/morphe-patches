@@ -1,3 +1,9 @@
+## [2.10.4](https://github.com/lfnincao/morphe-patches/compare/v2.10.3...v2.10.4) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* **primevideo:** show custom playback rates in the top bar ([a9f3f2d](https://github.com/lfnincao/morphe-patches/commit/a9f3f2df0b2d1da153f243b9499ef630df60e5a5))
+
 ## [2.10.3](https://github.com/lfnincao/morphe-patches/compare/v2.10.2...v2.10.3) (2026-12-18)
 
 ### 🐛 Bug Fixes
