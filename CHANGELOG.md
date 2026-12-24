@@ -1,3 +1,14 @@
+## [2.12.0](https://github.com/lfnincao/morphe-patches/compare/v2.11.0...v2.12.0) (2026-12-24)
+
+### ✨ New Features
+
+* **YouTube:** Keep navigation bar on portrait watch page (experimental) ([#43](https://github.com/lfnincao/morphe-patches/issues/43)) ([6e97d87](https://github.com/lfnincao/morphe-patches/commit/6e97d87eb8a062f1a51cb37df0dd2d9139daf401))
+* **YouTube:** Keep navigation bar on portrait watch page experimentally ([386ba25](https://github.com/lfnincao/morphe-patches/commit/386ba259c81689fe2f6877b8aabca11e940aadc3))
+
+### 🐛 Bug Fixes
+
+* **YouTube:** Preserve the legacy navigation height on both control paths ([00eda44](https://github.com/lfnincao/morphe-patches/commit/00eda44c90ee9ef99b98b152f419de466051a518))
+
 ## [2.11.0](https://github.com/lfnincao/morphe-patches/compare/v2.10.4...v2.11.0) (2026-12-24)
 
 ### ✨ New Features
