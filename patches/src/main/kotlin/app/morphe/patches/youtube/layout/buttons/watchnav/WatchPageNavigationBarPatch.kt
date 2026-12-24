@@ -10,6 +10,7 @@ import app.morphe.patcher.patch.ApkFileType
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.addInstructionsAtControlFlowLabel
 import app.morphe.patcher.util.getReference
 import app.morphe.patches.shared.misc.settings.preference.SwitchPreference
 import app.morphe.patches.youtube.layout.buttons.navigation.navigationBarPatch
@@ -123,7 +124,7 @@ val watchPageNavigationBarPatch = bytecodePatch(
             )
             val reads = original.indices.filter { index ->
                 original[index].opcode == Opcode.IGET &&
-                    original[index].getReference<FieldReference>() in fields
+                    original[index].getReference<FieldReference>()?.let(fields::containsKey) == true
             }
             // Three reads of each field: drawing plus each version of the bottom UI height controller.
             if (fields.keys.any { field ->
@@ -155,7 +156,7 @@ val watchPageNavigationBarPatch = bytecodePatch(
             } ?: throw PatchException("Could not locate legacy navigation height")
             val visibilityRegister = (original[visibilityIndex] as FiveRegisterInstruction).registerD
             val heightRegister = (original[heightIndex] as FiveRegisterInstruction).registerD
-            addInstructions(heightIndex, """
+            addInstructionsAtControlFlowLabel(heightIndex, """
                 invoke-static/range { v$heightRegister .. v$heightRegister }, $EXTENSION->watchNavigationLegacyHeight(I)I
                 move-result v$heightRegister
             """)
