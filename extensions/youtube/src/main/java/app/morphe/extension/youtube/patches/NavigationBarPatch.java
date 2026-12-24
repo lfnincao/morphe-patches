@@ -24,6 +24,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -830,6 +831,46 @@ public final class NavigationBarPatch {
     @SuppressWarnings("SameReturnValue")
     public static boolean useAutoHideNavigationBarFlag(boolean original) {
         return false;
+    }
+
+    // Only the optional, version-scoped watch-page patch calls these hooks.
+    private static boolean keepNavigationBarOnWatchPage() {
+        if (!Settings.KEEP_NAVIGATION_BAR_ON_WATCH_PAGE.get() || HIDE_NAVIGATION_BAR) return false;
+        View container = bottomBarContainerRef.get();
+        if (container == null || !container.isAttachedToWindow()) return false;
+        try {
+            WindowInsets insets = container.getRootWindowInsets();
+            boolean keyboardOpen = insets != null && (Build.VERSION.SDK_INT >= 30
+                    ? insets.isVisible(WindowInsets.Type.ime())
+                    : insets.getSystemWindowInsetBottom() > insets.getStableInsetBottom());
+            return WatchPageNavigationPolicy.keepVisible(
+                    container.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT,
+                    PlayerType.getCurrent(), ShortsPlayerState.isOpen(), keyboardOpen);
+        } catch (Exception ex) {
+            Logger.printException(() -> "Watch page navigation state failure", ex);
+            return false;
+        }
+    }
+
+    /** Injection point: do not change the controller's stored state. */
+    public static int watchNavigationVisibility(int original) {
+        return keepNavigationBarOnWatchPage() ? View.VISIBLE : original;
+    }
+
+    /** Injection point: zero out the hide animation and collapse fraction only on the watch page. */
+    public static float watchNavigationOffset(float original) {
+        return keepNavigationBarOnWatchPage() ? 0f : original;
+    }
+
+    /** Injection point: preserve the native bottom UI height on the legacy controller. */
+    public static int watchNavigationLegacyHeight(int original) {
+        if (!keepNavigationBarOnWatchPage()) return original;
+        View container = bottomBarContainerRef.get();
+        View pivot = container == null ? null : container.findViewById(PIVOT_BAR);
+        if (pivot == null) return original;
+        int height = pivot.getHeight();
+        if (height <= 0 && pivot.getLayoutParams() != null) height = pivot.getLayoutParams().height;
+        return height > 0 ? height : original;
     }
 
     /**
