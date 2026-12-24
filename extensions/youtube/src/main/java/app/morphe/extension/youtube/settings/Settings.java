@@ -157,7 +157,7 @@ import app.morphe.extension.youtube.videoplayer.PlayerIcons;
 public class Settings extends SharedYouTubeSettings {
     // Fork playback settings
     public static final BooleanSetting REMEMBER_PLAYBACK_POSITION = new BooleanSetting("morphe_remember_playback_position", FALSE);
-    public static final StringSetting REMEMBER_PLAYBACK_POSITION_TIMES = new StringSetting("morphe_remember_playback_position_times", "", false, false);
+    public static final StringSetting REMEMBER_PLAYBACK_POSITION_TIMES = new StringSetting("morphe_remember_playback_position_times", "", false, ImportExport.EXCLUDE);
     public static final BooleanSetting SERVER_RESUME_PLAYBACK_POSITION_EXPERIMENTAL =
             new BooleanSetting("morphe_server_resume_playback_position_experimental", FALSE);
 
